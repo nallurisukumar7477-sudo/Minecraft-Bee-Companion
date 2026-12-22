@@ -45,15 +45,25 @@ export class Personality {
     const { minX, maxX, x } = c.loco;
     const range = maxX - minX;
     let target = x;
-    for (let i = 0; i < 6 && Math.abs(target - x) < range * 0.25; i++) target = rand(minX, maxX);
+    if (range > 0) {
+      // Pick a distant horizontal target across the screen, naturally alternating left/right.
+      for (let i = 0; i < 6 && Math.abs(target - x) < range * 0.35; i++) {
+        target = rand(minX, maxX);
+      }
+    }
     const params = { x: target };
-    // Roam the whole screen: sometimes a nearby altitude change, sometimes anywhere, sometimes back down low.
+    // Roam the full vertical height of the screen; if currently near the bottom, smoothly head back upward.
     const maxLift = c.placement.maxLift ?? 0;
     if (maxLift > 0) {
-      const r = Math.random();
-      if (r < 0.25) params.lift = 0;
-      else if (r < 0.6) params.lift = rand(0, maxLift);
-      else params.lift = Math.min(maxLift, Math.max(0, c.restLift + rand(-1.5, 1.5) * c.placement.scale));
+      const nearBottom = c.lift <= maxLift * 0.12;
+      if (nearBottom) {
+        params.lift = rand(maxLift * 0.35, maxLift * 0.92);
+      } else {
+        const r = Math.random();
+        if (r < 0.28) params.lift = 0;
+        else if (r < 0.72) params.lift = rand(0, maxLift);
+        else params.lift = Math.min(maxLift, Math.max(0, c.restLift + rand(-1.8, 1.8) * c.placement.scale));
+      }
     }
     return { name: 'walk', params };
   }

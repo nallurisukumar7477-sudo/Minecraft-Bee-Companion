@@ -40,6 +40,9 @@ export class Stage {
     this.#createFloor();
     this.#createLights();
 
+    this.lastWidth = 0;
+    this.lastHeight = 0;
+    this.lastDpr = 0;
     this.resize = this.resize.bind(this);
     window.addEventListener('resize', this.resize);
     this.resize();
@@ -98,7 +101,8 @@ export class Stage {
     this.lightRig.position.set(x, floorY, 0);
     this.focus.position.set(0, 1.2 * scale, 0);
     this.floor.position.y = floorY;
-    if (scale !== this.focusScale) {
+    // Only rebuild the shadow camera frustum on meaningful size changes to avoid shadow shimmer.
+    if (this.focusScale === undefined || Math.abs(scale - this.focusScale) > 0.05) {
       this.focusScale = scale;
       const cam = this.lights.key.shadow.camera;
       const r = 2.2 * scale;
@@ -119,32 +123,26 @@ export class Stage {
   }
 
   resize() {
-    const dpr = Math.min(window.devicePixelRatio, this.maxPixelRatio);
+    const w = this.width;
+    const h = this.height;
+    if (w <= 0 || h <= 0) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, this.maxPixelRatio);
+    // Skip redundant WebGL buffer reallocations that clear the frame and cause flicker.
+    if (w === this.lastWidth && h === this.lastHeight && dpr === this.lastDpr) return;
+    this.lastWidth = w;
+    this.lastHeight = h;
+    this.lastDpr = dpr;
     this.renderer.setPixelRatio(dpr);
-    this.renderer.setSize(this.width, this.height);
-    this.camera.aspect = this.width / this.height;
-    const halfHeight = this.height / (2 * PIXELS_PER_UNIT);
+    this.renderer.setSize(w, h, false);
+    this.renderer.domElement.style.width = `${w}px`;
+    this.renderer.domElement.style.height = `${h}px`;
+    this.camera.aspect = w / h;
+    const halfHeight = h / (2 * PIXELS_PER_UNIT);
     this.camera.position.set(0, 0, halfHeight / Math.tan(THREE.MathUtils.degToRad(CAMERA_FOV / 2)));
     this.camera.updateProjectionMatrix();
   }
 
-  #adaptQuality() {
-    this.qFrames++;
-    const now = performance.now();
-    const elapsed = (now - this.qStart) / 1000;
-    if (elapsed < 3) return;
-    this.fps = this.qFrames / elapsed;
-    this.qFrames = 0;
-    this.qStart = now;
-    if (!this.autoQuality || document.visibilityState !== 'visible') return;
-    if (this.fps < 50 && this.maxPixelRatio > 1) {
-      this.maxPixelRatio = Math.max(1, this.maxPixelRatio - 0.25);
-      this.resize();
-    }
-  }
-
   render() {
-    this.#adaptQuality();
     this.renderer.render(this.scene, this.camera);
   }
 }

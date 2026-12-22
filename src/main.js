@@ -7,8 +7,10 @@ import { Character } from './character/Character.js';
 import { ACTIONS } from './character/states.js';
 import { PointerDirector } from './interaction/PointerDirector.js';
 import { MobMenu } from './interaction/MobMenu.js';
+import { SpeechBubble } from './interaction/SpeechBubble.js';
 
 const host = window.mobHost ?? null;
+const scanHost = window.scanHost ?? null;
 const { settings, save } = await connectSettings();
 
 const stage = new Stage(document.getElementById('app'));
@@ -17,8 +19,30 @@ const screen = new ScreenSpace(stage);
 let mobName = MOBS[settings.mob] ? settings.mob : 'bee';
 const character = new Character({ mob: createMob(mobName), scene: stage.scene, settings });
 stage.scene.add(character.mob.root);
-const menu = new MobMenu({ settings, save });
-const director = new PointerDirector({ character, screen, host, canvas: stage.renderer.domElement, menu });
+
+const bubble = new SpeechBubble({
+  scanHost,
+  mobHost: host,
+  settings,
+  onOpenChange: (open) => character.setPaused('bubble', open),
+});
+const menu = new MobMenu({
+  settings,
+  save,
+  onOpenChange: (open) => character.setPaused('menu', open),
+  onOpenDashboard: () => {
+    character.setPaused('dashboard', true);
+    if (host?.openDashboard) host.openDashboard();
+    else window.open('./assistant.html', 'minecraft_bee_dashboard', 'width=1080,height=740');
+  },
+  onOpenScan: () => {
+    bubble.startScan();
+  },
+  onOpenChat: () => {
+    bubble.startChat();
+  },
+});
+const director = new PointerDirector({ character, screen, host, canvas: stage.renderer.domElement, menu, bubble });
 
 /** Swap the pet's body in place; the character keeps its position, mood and state. */
 function applyMob(name) {
@@ -35,13 +59,45 @@ function applyMob(name) {
 
 function updatePlacement() {
   const scale = screen.scaleForPixels(settings.petSize);
+  const maxLift = screen.maxLift(scale, character.mob.height);
   const [minX, maxX] = screen.movementRange(scale);
   const floorY = screen.floorY(scale);
-  const screenH = Math.max(window.screen.availHeight || 0, stage.height);
-  const maxLift = Math.max(0, (screenH - 24) / screen.pixelsPerUnit - character.mob.height * scale);
-  character.setPlacement({ scale, floorY, minX, maxX, maxLift, halfWidth: screen.halfWidth, halfHeight: screen.halfHeight });
+  character.setPlacement({
+    scale,
+    floorY,
+    minX,
+    maxX,
+    maxLift,
+    halfWidth: screen.halfWidth,
+    halfHeight: screen.halfHeight,
+  });
   stage.setFocus(character.loco.x, floorY, scale);
-  stage.setShadowStrength(1 - character.lift / (1.2 * scale));
+  stage.setShadowStrength(1 - character.lift / (1.2 * Math.max(0.2, scale)));
+}
+
+let lastBubbleAppearanceKey = '';
+function syncBubbleAppearance() {
+  const key = [
+    settings.bubbleSize ?? '',
+    settings.bubbleWidth ?? '',
+    settings.bubbleFontSize ?? '',
+    settings.bubbleOpacity ?? '',
+    settings.bubblePlacement ?? '',
+  ].join('|');
+  if (key === lastBubbleAppearanceKey) return;
+  lastBubbleAppearanceKey = key;
+  bubble.applyAppearance(settings);
+}
+
+function updateBubble(dt) {
+  if (!bubble.isOpen) return;
+  syncBubbleAppearance();
+  const { scale, floorY } = character.placement;
+  const petX = screen.toScreenX(character.loco.x);
+  const petBottomY = screen.toScreenY(floorY + character.lift);
+  const petTopY = screen.toScreenY(floorY + character.lift + character.mob.height * scale);
+  const petHalfW = character.mob.halfWidth * scale * screen.pixelsPerUnit;
+  bubble.updatePosition(dt, petX, petTopY, petBottomY, petHalfW, stage.width, stage.height);
 }
 
 const loop = new Loop((dt, t) => {
@@ -49,19 +105,26 @@ const loop = new Loop((dt, t) => {
   updatePlacement();
   director.update(dt);
   character.update(dt, t);
+  updateBubble(dt);
   stage.render();
 });
 loop.start();
 
 character.fsm.listeners.add((name) => host?.reportState(name));
 
-host?.onCommand(({ type, name, surprised }) => {
-  if (type === 'trigger' && name === 'wake' && surprised) {
-    character.trigger('surprised', { then: 'wake' }, true);
+host?.onCommand(({ type, name, surprised, reason, active }) => {
+  if (type === 'pause') {
+    character.setPaused(reason, Boolean(active));
+  } else if (type === 'scan') {
+    bubble.startScan();
+  } else if (type === 'trigger' && name === 'wake' && surprised) {
+    character.trigger('surprised', { then: 'wake' }, true, { manual: true });
   } else if (type === 'trigger' && name === 'wake') {
-    character.trigger('wake', {}, true);
+    character.trigger('wake', {}, true, { manual: true });
+  } else if (type === 'trigger' && name === 'idle') {
+    character.trigger('idle', {}, true, { manual: true });
   } else if (type === 'trigger' && ACTIONS.includes(name)) {
-    character.trigger(name, { then: 'idle' }, true);
+    character.trigger(name, { then: 'idle' }, true, { manual: true });
   }
 });
 
@@ -74,4 +137,4 @@ if (!host) {
   });
 }
 
-window.mob = { stage, character, director, menu, settings, screen, loop, get pet() { return character.mob; } };
+window.mob = { stage, character, director, menu, bubble, settings, screen, loop, get pet() { return character.mob; } };

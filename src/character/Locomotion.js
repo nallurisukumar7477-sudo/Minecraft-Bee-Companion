@@ -21,6 +21,7 @@ export class Locomotion {
     this.minX = minX;
     this.maxX = maxX;
     this.targetX = clamp(this.targetX, minX, maxX);
+    this.x = clamp(this.x, minX, maxX);
   }
 
   walkTo(x) {
@@ -28,7 +29,7 @@ export class Locomotion {
   }
 
   stop() {
-    this.targetX = this.x;
+    this.targetX = clamp(this.x, this.minX, this.maxX);
   }
 
   get arrived() {
@@ -37,14 +38,23 @@ export class Locomotion {
 
   update(dt, scale) {
     this.scale = scale;
-    const vmax = this.maxSpeed * scale;
+    const vmax = Math.max(0.05, this.maxSpeed * scale);
     const dx = this.targetX - this.x;
     const desired = Math.abs(dx) > 0.01 * scale ? Math.sign(dx) * Math.min(vmax, Math.abs(dx) * 2.5) : 0;
     this.speed += (desired - this.speed) * (1 - Math.exp(-5 * dt));
-    this.x += this.speed * dt;
+    const nextX = this.x + this.speed * dt;
+    if (nextX < this.minX) {
+      this.x = this.minX;
+      this.speed = Math.max(0, this.speed);
+    } else if (nextX > this.maxX) {
+      this.x = this.maxX;
+      this.speed = Math.min(0, this.speed);
+    } else {
+      this.x = nextX;
+    }
 
     this.walkAmount = Math.min(1, Math.abs(this.speed) / (0.35 * vmax));
-    this.phase += (Math.abs(this.speed) / (CYCLE_LENGTH * scale)) * Math.PI * 2 * dt;
+    this.phase += (Math.abs(this.speed) / (CYCLE_LENGTH * Math.max(0.1, scale))) * Math.PI * 2 * dt;
 
     const facingTarget = Math.abs(this.speed) > 0.12 * vmax ? Math.sign(this.speed) * WALK_FACING : this.idleFacing;
     this.facing += (facingTarget - this.facing) * (1 - Math.exp(-6 * dt));

@@ -111,7 +111,14 @@ export const STATES = {
     update(c, dt, t, s, p) {
       c.target.torsoPitch = 0.05;
       if (!c.attention) c.lookHint = [-Math.sign(c.loco.speed) * 0.35, -0.05];
-      if (c.loco.arrived && Math.abs(c.restLift - c.lift) < 0.08 * c.placement.scale && t > 0.3) return then(p);
+      if (c.loco.arrived && Math.abs(c.restLift - c.lift) < 0.08 * c.placement.scale && t > 0.3) {
+        // When reaching near the bottom edge while wandering, smoothly turn and keep moving instead of stalling.
+        const maxLift = c.placement.maxLift ?? 0;
+        if (c.settings.autoWalk && maxLift > 0 && c.lift <= maxLift * 0.1) {
+          return c.brain.nextAction(c);
+        }
+        return then(p);
+      }
       if (t > 30) return 'idle';
     },
     exit(c) {
@@ -426,7 +433,7 @@ export const STATES = {
           }
         }
         c.lift += s.vy * dt;
-        const ceiling = halfHeight - floorY - 1.7 * scale;
+        const ceiling = c.placement.maxLift ?? Math.max(0, halfHeight - floorY - 1.7 * scale);
         if (c.lift > ceiling) {
           c.lift = ceiling;
           s.vy = -Math.abs(s.vy) * 0.35;

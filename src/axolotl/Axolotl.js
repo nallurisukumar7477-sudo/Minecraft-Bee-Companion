@@ -47,9 +47,13 @@ export class Axolotl {
     j.torso.rotation.set(p.torsoPitch * (1 - 0.6 * sit) + this.lean * 0.6 - this.climb * 0.15, p.torsoYaw, p.torsoRoll);
   }
 
-  animate(dt) {
-    this.time += dt;
-    this.bobPhase += dt * 2.6;
+  animate(dt, opts = {}) {
+    const wingAnim = opts.wingAnimation !== false;
+    const idleAnim = opts.idleAnimation !== false;
+    const speed = Math.min(2, Math.max(0.5, Number(opts.animSpeed) || 1));
+
+    this.time += dt * speed;
+    if (idleAnim) this.bobPhase += dt * 2.6 * speed;
     if (!this.pose) return;
     const p = this.pose;
 
@@ -65,17 +69,20 @@ export class Axolotl {
     const t = this.time;
     const swim = 1 - this.grounded;
     const move = this.walkAmount;
-    this.tailPhase += dt * (2.2 + 4 * move);
-    this.paddlePhase += dt * (3 + 3 * move);
+    if (idleAnim || move > 0.01) {
+      this.tailPhase += dt * speed * (2.2 + 4 * move);
+      this.paddlePhase += dt * speed * (3 + 3 * move);
+    }
 
     // Tail sweeps side to side: lazily while hovering, quicker while travelling.
     this.parts.tail.rotation.y = Math.sin(this.tailPhase) * (0.12 + 0.3 * move + 0.08 * swim);
 
     // Gills flutter; the arm channels flare them (shrug, wave, carried).
     const [top, right, left] = this.parts.gills;
-    top.rotation.x = -Math.sin(t * 2.1) * 0.08 - (p.armRaiseL + p.armRaiseR) * 0.15;
-    right.rotation.z = 0.08 + Math.sin(t * 2.3) * 0.06 + p.armRaiseR * 0.35 + p.armSwingR * 0.25;
-    left.rotation.z = -(0.08 + Math.sin(t * 2.3 + 1) * 0.06 + p.armRaiseL * 0.35 + p.armSwingL * 0.25);
+    const gillFlutter = wingAnim ? 1 : 0;
+    top.rotation.x = -Math.sin(t * 2.1) * 0.08 * gillFlutter - (p.armRaiseL + p.armRaiseR) * 0.15;
+    right.rotation.z = 0.08 + Math.sin(t * 2.3) * 0.06 * gillFlutter + p.armRaiseR * 0.35 + p.armSwingR * 0.25;
+    left.rotation.z = -(0.08 + Math.sin(t * 2.3 + 1) * 0.06 * gillFlutter + p.armRaiseL * 0.35 + p.armSwingL * 0.25);
 
     // Legs trail back and paddle while swimming, step in diagonal pairs on the floor, and dangle via legSwing.
     this.parts.legs.forEach((leg, i) => {

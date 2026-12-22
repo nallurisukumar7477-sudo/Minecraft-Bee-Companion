@@ -26,12 +26,15 @@ export class Character {
     this.attention = null;
     this.socialMode = false;
     this.allowAutoWake = true;
-    this.placement = { scale: 0.55, floorY: -1.5, minX: -3, maxX: 3, halfWidth: 4, halfHeight: 2 };
+    this.placement = { scale: 0.55, floorY: -1.5, minX: -3, maxX: 3, maxLift: 0, halfWidth: 4, halfHeight: 2 };
     this.breathPhase = 0;
     /** Current height above the floor and the height it drifts back to when left alone. */
     this.lift = 0;
     this.restLift = 0;
     this.climb = 0;
+    this.pauseReasons = new Set();
+    /** True while a user-initiated action (dance/wave/wake) runs even if the dashboard pause lock is active. */
+    this.manualAction = false;
 
     this.loco = new Locomotion();
     this.brain = new Personality();
@@ -41,15 +44,31 @@ export class Character {
     this.fsm.go('boot');
   }
 
+  get isPaused() {
+    return this.pauseReasons.size > 0;
+  }
+
+  get isPausedByDashboardOnly() {
+    return this.pauseReasons.size === 1 && this.pauseReasons.has('dashboard');
+  }
+
+  setPaused(reason, active) {
+    if (!reason) return;
+    if (active) this.pauseReasons.add(reason);
+    else this.pauseReasons.delete(reason);
+  }
+
   get stateName() {
     return this.fsm.name;
   }
 
-  trigger(name, params = {}, force = false) {
+  trigger(name, params = {}, force = false, options = {}) {
     const current = this.fsm.state;
     const next = STATES[name];
     if (!next) return false;
     if (!force && current && (current.priority ?? 0) > (next.priority ?? 0)) return false;
+    if (options.manual) this.manualAction = name !== 'idle';
+    else if (name === 'idle') this.manualAction = false;
     this.fsm.go(name, params);
     return true;
   }
@@ -81,36 +100,62 @@ export class Character {
     this.poseRate = 8;
     this.lookHint = null;
 
-    this.fsm.update(dt);
-    const state = this.fsm.state;
-    this.brain.update(dt, this.fsm.name);
+    const paused = this.isPaused;
+    const runManualAction = this.manualAction && this.isPausedByDashboardOnly;
+    const animSpeed = Math.min(2, Math.max(0.5, Number(this.settings.animSpeed) || 1));
+    const idleAnim = this.settings.idleAnimation !== false;
 
-    const { scale, floorY } = this.placement;
+    if (!paused || runManualAction) {
+      if (idleAnim || this.fsm.name !== 'idle' || runManualAction) {
+        this.fsm.update(dt);
+      }
+      if (!paused) this.brain.update(dt, this.fsm.name);
+      if (runManualAction && this.fsm.name === 'idle') {
+        this.manualAction = false;
+      }
+    }
+    const state = this.fsm.state;
+
+    const { scale, floorY, maxLift = Infinity } = this.placement;
     this.loco.maxSpeed = 0.9 * this.settings.walkSpeed;
-    this.loco.update(dt, scale);
-    if (state.freeLift !== true) {
-      this.restLift = clamp(this.restLift, 0, this.placement.maxLift ?? Infinity);
-      const maxV = 1.4 * this.settings.walkSpeed * scale;
-      const step = clamp((this.restLift - this.lift) * 3, -maxV, maxV) * dt;
-      this.lift += step;
-      this.climb += (step / Math.max(dt, 1e-3) / scale - this.climb) * (1 - Math.exp(-6 * dt));
-    } else this.climb *= Math.exp(-6 * dt);
+    if (!paused) {
+      this.loco.update(dt, scale);
+      if (state.freeLift !== true) {
+        this.restLift = clamp(this.restLift, 0, maxLift);
+        const maxV = 1.2 * this.settings.walkSpeed * Math.max(0.2, scale);
+        const step = clamp((this.restLift - this.lift) * 2.5, -maxV, maxV) * dt;
+        this.lift = clamp(this.lift + step, 0, maxLift);
+        this.climb += (step / Math.max(dt, 1e-3) / Math.max(0.2, scale) - this.climb) * (1 - Math.exp(-6 * dt));
+      } else {
+        this.lift = clamp(this.lift, 0, maxLift);
+        this.climb *= Math.exp(-6 * dt);
+      }
+    } else {
+      // Keep exact screen position & direction frozen while easing climb/lean smoothly to rest.
+      this.lift = clamp(this.lift, 0, maxLift);
+      this.climb *= Math.exp(-6 * dt);
+    }
+
     const mob = this.mob;
     mob.climb = this.climb;
-    mob.lean = this.loco.walkAmount * 0.28;
-    mob.walkAmount = this.loco.walkAmount;
+    mob.lean = paused ? 0 : this.loco.walkAmount * 0.28;
+    mob.walkAmount = paused ? 0 : this.loco.walkAmount;
     mob.walkPhase = this.loco.phase;
 
     dampPose(this.current, this.target, this.poseRate, dt);
     const f = this.final;
     for (const k in f) f[k] = this.current[k] + this.overlay[k];
-    this.#applyWalk(f);
+    if (!paused) this.#applyWalk(f);
     this.#applyGaze(f, state);
 
+    // Positional movement stays frozen while paused, but visual flying animation continues in place.
     const sleeping = this.fsm.name === 'sleep';
-    this.breathPhase += dt * (sleeping ? 1.1 : 1.7);
-    const breath = Math.sin(this.breathPhase) * (sleeping ? 1.8 : 1);
+    if (idleAnim || runManualAction) {
+      this.breathPhase += dt * animSpeed * (sleeping ? 1.1 : 1.7);
+    }
+    const breath = idleAnim ? Math.sin(this.breathPhase) * (sleeping ? 1.8 : 1) : 0;
 
+    // Keep scale strictly constant for the selected size regardless of X/Y position.
     const root = mob.root;
     root.position.set(this.loco.x, floorY + this.lift, 0);
     root.scale.setScalar(scale);
@@ -119,7 +164,11 @@ export class Character {
 
     this.face.autoBlink = state.blink !== false;
     this.face.update(dt, t);
-    mob.animate(dt);
+    mob.animate(dt, {
+      wingAnimation: this.settings.wingAnimation !== false,
+      idleAnimation: idleAnim || runManualAction,
+      animSpeed,
+    });
     this.emotes.update(dt);
   }
 

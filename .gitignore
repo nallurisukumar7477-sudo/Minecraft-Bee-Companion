@@ -3,3 +3,21 @@ dist/
 .DS_Store
 *.log
 .vite/
+# Environment files and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+credentials/
+secrets/
+# Local Windows cache
+Microsoft/Windows/PowerShell/ModuleAnalysisCache
+# Generated caches
+coverage/
+Thumbs.db
+Microsoft/

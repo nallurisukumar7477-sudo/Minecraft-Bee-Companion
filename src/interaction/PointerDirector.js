@@ -12,11 +12,12 @@ const THROW_SPEED = 3.5;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
 export class PointerDirector {
-  constructor({ character, screen, host, canvas, menu = null }) {
+  constructor({ character, screen, host, canvas, menu = null, bubble = null }) {
     this.character = character;
     this.screen = screen;
     this.host = host;
     this.menu = menu;
+    this.bubble = bubble;
     this.pointer = null;
     this.over = false;
     this.airborne = false;
@@ -135,12 +136,14 @@ export class PointerDirector {
     const c = this.character;
     const w = this.pointer ? this.#world(this.pointer.x, this.pointer.y) : null;
 
-    const over = !!this.drag || !!this.menu?.isOpen || (!!w && this.#hits(w));
+    const overBubble = !!this.bubble?.isOpen && !!this.pointer && this.bubble.hitsRect(this.pointer.x, this.pointer.y);
+    const overPet = !!w && this.#hits(w);
+    const over = !!this.drag || !!this.menu?.isOpen || overBubble || overPet;
     if (over !== this.over) {
       this.over = over;
       this.host?.setPointerOver(over);
-      document.body.classList.toggle('grab', over);
     }
+    document.body.classList.toggle('grab', (overPet || !!this.drag) && !overBubble && !this.menu?.isOpen);
 
     const airborne = !!this.drag || AIRBORNE.has(c.stateName) || c.lift > 0.03 || c.restLift > 0.03;
     if (airborne !== this.airborne) {
@@ -150,10 +153,10 @@ export class PointerDirector {
 
     if (this.drag) {
       const d = this.drag;
-      const { minX, maxX } = c.placement;
+      const { minX, maxX, maxLift = Infinity } = c.placement;
       c.loco.x = c.loco.targetX = clamp(d.x, minX, maxX);
       c.loco.speed = 0;
-      c.lift = Math.max(0, d.h);
+      c.lift = clamp(d.h, 0, maxLift);
       const trail = d.history;
       const a = trail[0];
       const b = trail[trail.length - 1];

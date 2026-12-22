@@ -1,36 +1,72 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, powerMonitor, screen } from 'electron';
-import { MOBS, SIZES, loadSettings, saveSettings } from './settings.js';
+import { DEFAULTS, MOBS, SIZES, loadSettings, saveSettings } from './settings.js';
+import {
+  PROVIDER_META,
+  VALID_IMAGE_DETAILS,
+  VALID_PROVIDERS,
+  VALID_RESPONSE_STYLES,
+  VALID_TONES,
+  cloneDefaultProviderConfigs,
+} from './providers.js';
+import {
+  analyzeCurrentScreen,
+  captureToMemory,
+  checkOllama,
+  clearApiKey,
+  clearConversationHistory,
+  clearMemoryCapture,
+  discoverProviderModels,
+  getApiKeyStatus,
+  getLastTestStatuses,
+  getMemoryCaptureMeta,
+  getUsageSummary,
+  listApiModels,
+  saveApiKey,
+  testApiConnection,
+  testProviderConnection,
+  validateApiEndpoint,
+  validateLocalOllamaUrl,
+} from './screenScan.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEV_URL = process.env.VITE_DEV_SERVER_URL;
-const STRIP_HEIGHT_RATIO = 2.6;
 const IDLE_POLL_MS = 15_000;
 const ASLEEP = new Set(['sleep', 'sleepy']);
+const VALID_BUBBLE_SIZES = new Set(['compact', 'expanded']);
+const VALID_BUBBLE_PLACEMENTS = new Set(['auto', 'left', 'right', 'top']);
 
 const settings = loadSettings();
 let win = null;
+let dashboardWin = null;
 let tray = null;
 let beeState = 'boot';
 let idleSleeping = false;
-let expanded = false;
+let activeScanAbort = null;
 
 if (!app.requestSingleInstanceLock()) {
   console.log('Minecraft Mob is already running (check the menu bar). Quitting this copy.');
   app.quit();
 }
 
-// A short strip along the bottom normally; the full work area while the bee is being carried or falling.
-function stripBounds() {
+// Always cover the full usable display area so the pet can roam freely without resizing the window (which flickers).
+function overlayBounds() {
   const { workArea } = screen.getPrimaryDisplay();
-  const height = expanded ? workArea.height : Math.min(workArea.height, Math.round(settings.petSize * STRIP_HEIGHT_RATIO));
-  return { x: workArea.x, y: workArea.y + workArea.height - height, width: workArea.width, height };
+  return { x: workArea.x, y: workArea.y, width: workArea.width, height: workArea.height };
 }
+
+const send = (channel, payload) => win?.webContents.send(channel, payload);
+const sendDashboard = (channel, payload) => {
+  if (dashboardWin && !dashboardWin.isDestroyed()) {
+    dashboardWin.webContents.send(channel, payload);
+  }
+};
+const command = (type, extra = {}) => send('command', { type, ...extra });
 
 function createWindow() {
   win = new BrowserWindow({
-    ...stripBounds(),
+    ...overlayBounds(),
     transparent: true,
     frame: false,
     hasShadow: false,
@@ -56,22 +92,99 @@ function createWindow() {
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   win.setIgnoreMouseEvents(true, { forward: true });
   win.once('ready-to-show', () => win.showInactive());
-  win.on('closed', () => (win = null));
+  win.on('closed', () => {
+    cancelActiveScan();
+    clearMemoryCapture();
+    win = null;
+  });
 
   if (DEV_URL) win.loadURL(DEV_URL);
   else win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
 }
 
-const send = (channel, payload) => win?.webContents.send(channel, payload);
-const command = (type, extra = {}) => send('command', { type, ...extra });
+function openDashboardWindow() {
+  if (dashboardWin && !dashboardWin.isDestroyed()) {
+    dashboardWin.show();
+    dashboardWin.focus();
+    command('pause', { reason: 'dashboard', active: true });
+    return;
+  }
+  const { workArea } = screen.getPrimaryDisplay();
+  const width = Math.min(1180, Math.max(860, workArea.width - 60));
+  const height = Math.min(780, Math.max(580, workArea.height - 60));
+
+  dashboardWin = new BrowserWindow({
+    width,
+    height,
+    minWidth: 760,
+    minHeight: 520,
+    title: 'Minecraft Bee Companion — Dashboard',
+    backgroundColor: '#101012',
+    autoHideMenuBar: true,
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      sandbox: true,
+    },
+  });
+  dashboardWin.once('ready-to-show', () => {
+    dashboardWin?.show();
+    dashboardWin?.focus();
+    command('pause', { reason: 'dashboard', active: true });
+  });
+  dashboardWin.on('closed', () => {
+    dashboardWin = null;
+    command('pause', { reason: 'dashboard', active: false });
+  });
+
+  if (DEV_URL) dashboardWin.loadURL(`${DEV_URL.replace(/\/$/, '')}/assistant.html`);
+  else dashboardWin.loadFile(path.join(__dirname, '..', 'dist', 'assistant.html'));
+}
+
+function cancelActiveScan() {
+  if (activeScanAbort) {
+    activeScanAbort.abort(new Error('Cancelled by user'));
+    activeScanAbort = null;
+  }
+}
+
+function getScanConfig() {
+  const activeProvider = VALID_PROVIDERS.has(settings.activeProvider) ? settings.activeProvider : 'ollama';
+  const activeCfg = settings.providerConfigs?.[activeProvider] || {};
+  return {
+    activeProvider,
+    providerMeta: PROVIDER_META,
+    providerConfigs: settings.providerConfigs,
+    scanMode: activeProvider === 'ollama' ? 'ollama' : 'api',
+    ollamaUrl: settings.providerConfigs?.ollama?.url || settings.ollamaUrl,
+    ollamaModel: settings.providerConfigs?.ollama?.model || settings.ollamaModel,
+    apiEndpoint: activeProvider !== 'ollama' ? (activeCfg.endpoint || '') : settings.apiEndpoint,
+    apiModel: activeProvider !== 'ollama' ? (activeCfg.model || '') : settings.apiModel,
+    requireApiConsent: settings.requireApiConsent !== false,
+    responseStyle: settings.responseStyle,
+    explanationTone: settings.explanationTone,
+    imageDetail: settings.imageDetail,
+    idleAnimation: settings.idleAnimation !== false,
+    wingAnimation: settings.wingAnimation !== false,
+    animSpeed: settings.animSpeed,
+    bubbleSize: settings.bubbleSize,
+    bubbleWidth: settings.bubbleWidth,
+    bubbleFontSize: settings.bubbleFontSize,
+    bubbleOpacity: settings.bubbleOpacity,
+    bubblePlacement: settings.bubblePlacement,
+    ...getApiKeyStatus(activeProvider),
+    ...getLastTestStatuses(),
+    ...getUsageSummary(),
+  };
+}
 
 function applySettings(patch) {
-  const prevSize = settings.petSize;
   Object.assign(settings, patch);
   saveSettings(settings);
-  if (settings.petSize !== prevSize) win?.setBounds(stripBounds());
   if ('openAtLogin' in patch) app.setLoginItemSettings({ openAtLogin: settings.openAtLogin });
   send('settings', settings);
+  sendDashboard('settings', settings);
   buildTray();
 }
 
@@ -86,6 +199,9 @@ function buildTray() {
   const radio = (label, key, value) => ({ label, type: 'radio', checked: settings[key] === value, click: () => applySettings({ [key]: value }) });
 
   tray.setContextMenu(Menu.buildFromTemplate([
+    { label: 'Open Dashboard', click: () => openDashboardWindow() },
+    { label: 'Screen Scan & Observe', click: () => command('scan') },
+    { type: 'separator' },
     { label: asleep ? 'Wake up' : 'Go to sleep', click: () => command('trigger', { name: asleep ? 'wake' : 'sleepy' }) },
     { label: 'Dance', click: () => command('trigger', { name: 'dance' }), enabled: !asleep },
     { label: 'Wave', click: () => command('trigger', { name: 'wave' }), enabled: !asleep },
@@ -122,28 +238,317 @@ function pollIdle() {
 }
 
 ipcMain.handle('settings:get', () => settings);
-ipcMain.on('settings:set', (_e, patch) => applySettings(patch));
+function sanitizeSettingsPatch(patch) {
+  const safe = {};
+  if (typeof patch.mob === 'string' && MOBS[patch.mob]) safe.mob = patch.mob;
+  if (typeof patch.petSize === 'number' && Number.isFinite(patch.petSize) && patch.petSize > 0) safe.petSize = patch.petSize;
+  if (typeof patch.autoWalk === 'boolean') safe.autoWalk = patch.autoWalk;
+  if (typeof patch.walkSpeed === 'number' && Number.isFinite(patch.walkSpeed)) safe.walkSpeed = Math.min(2, Math.max(0.5, patch.walkSpeed));
+  if (typeof patch.idleSleepMin === 'number' && Number.isFinite(patch.idleSleepMin) && patch.idleSleepMin >= 0) safe.idleSleepMin = patch.idleSleepMin;
+  if (typeof patch.openAtLogin === 'boolean') safe.openAtLogin = patch.openAtLogin;
+  if (typeof patch.idleAnimation === 'boolean') safe.idleAnimation = patch.idleAnimation;
+  if (typeof patch.wingAnimation === 'boolean') safe.wingAnimation = patch.wingAnimation;
+  if (typeof patch.animSpeed === 'number' && Number.isFinite(patch.animSpeed)) safe.animSpeed = Math.min(2, Math.max(0.5, Math.round(patch.animSpeed * 10) / 10));
+  if (VALID_BUBBLE_SIZES.has(patch.bubbleSize)) safe.bubbleSize = patch.bubbleSize;
+  if (typeof patch.bubbleWidth === 'number' && Number.isFinite(patch.bubbleWidth)) safe.bubbleWidth = Math.min(440, Math.max(260, Math.round(patch.bubbleWidth)));
+  if (typeof patch.bubbleFontSize === 'number' && Number.isFinite(patch.bubbleFontSize)) safe.bubbleFontSize = Math.min(16, Math.max(11, Math.round(patch.bubbleFontSize)));
+  if (typeof patch.bubbleOpacity === 'number' && Number.isFinite(patch.bubbleOpacity)) safe.bubbleOpacity = Math.min(1, Math.max(0.72, Math.round(patch.bubbleOpacity * 100) / 100));
+  if (VALID_BUBBLE_PLACEMENTS.has(patch.bubblePlacement)) safe.bubblePlacement = patch.bubblePlacement;
+  return safe;
+}
+ipcMain.on('settings:set', (_e, patch) => {
+  if (!patch || typeof patch !== 'object') return;
+  const safe = sanitizeSettingsPatch(patch);
+  if (Object.keys(safe).length > 0) applySettings(safe);
+});
+ipcMain.handle('settings:save', (_e, patch) => {
+  if (!patch || typeof patch !== 'object') return { ok: false, error: 'Invalid settings payload' };
+  const safe = sanitizeSettingsPatch(patch);
+  try {
+    if (Object.keys(safe).length > 0) applySettings(safe);
+    return { ok: true, settings: { ...settings } };
+  } catch (err) {
+    return { ok: false, error: err?.message || 'Failed to save settings' };
+  }
+});
 ipcMain.on('pointer:over', (_e, over) => win?.setIgnoreMouseEvents(!over, { forward: true }));
-ipcMain.on('window:expand', (_e, on) => {
-  if (on === expanded) return;
-  expanded = on;
-  win?.setBounds(stripBounds());
+ipcMain.on('window:expand', () => {
+  // Window is always full workArea; keep IPC handler as a no-op for preload compatibility.
+});
+ipcMain.on('window:focusable', (_e, on) => {
+  if (!win || win.isDestroyed()) return;
+  const want = Boolean(on);
+  try {
+    if (want) {
+      if (!win.isFocusable()) win.setFocusable(true);
+      if (!win.isFocused()) win.focus();
+    } else {
+      if (win.isFocused()) win.blur();
+      if (win.isFocusable()) win.setFocusable(false);
+    }
+  } catch {
+    // Ignore transient window state errors during close/reload.
+  }
 });
 ipcMain.on('state', (_e, name) => {
-  if (ASLEEP.has(name) !== ASLEEP.has(beeState)) {
-    beeState = name;
-    buildTray();
-  } else beeState = name;
+  const prevAsleep = ASLEEP.has(beeState);
+  beeState = name;
+  sendDashboard('dashboard:state', beeState);
+  if (ASLEEP.has(name) !== prevAsleep) buildTray();
 });
+
+// Dashboard IPC
+ipcMain.on('dashboard:open', () => openDashboardWindow());
+ipcMain.on('dashboard:close', () => dashboardWin?.close());
+ipcMain.handle('dashboard:state:get', () => beeState);
+ipcMain.on('dashboard:command', (_e, name) => {
+  if (typeof name === 'string') command('trigger', { name });
+});
+ipcMain.on('dashboard:start-scan', () => {
+  command('scan');
+});
+ipcMain.handle('dashboard:settings:reset', () => {
+  applySettings({
+    ...DEFAULTS,
+    providerConfigs: cloneDefaultProviderConfigs(),
+  });
+  return { ...settings };
+});
+ipcMain.handle('dashboard:diagnostics', () => {
+  const primary = screen.getPrimaryDisplay();
+  return {
+    appVersion: app.getVersion(),
+    electronVersion: process.versions.electron,
+    nodeVersion: process.versions.node,
+    platform: process.platform,
+    arch: process.arch,
+    display: {
+      width: primary.size.width,
+      height: primary.size.height,
+      scaleFactor: primary.scaleFactor || 1,
+      workAreaWidth: primary.workArea.width,
+      workAreaHeight: primary.workArea.height,
+    },
+    beeState,
+    inMemoryCapture: getMemoryCaptureMeta(),
+    ...getApiKeyStatus(settings.activeProvider),
+    ...getLastTestStatuses(),
+    ...getUsageSummary(),
+  };
+});
+
+// Screen Scan & Observe (in-memory, attached Bee speech bubble) IPC
+ipcMain.on('scan:cancel', () => cancelActiveScan());
+ipcMain.on('scan:clear-history', () => clearConversationHistory());
+ipcMain.on('scan:clear-memory', () => {
+  cancelActiveScan();
+  clearMemoryCapture();
+});
+ipcMain.handle('scan:config:get', () => getScanConfig());
+ipcMain.handle('scan:config:save', (_e, patch = {}) => {
+  const nextConfigs = {
+    ollama: { ...settings.providerConfigs.ollama },
+    openai: { ...settings.providerConfigs.openai },
+    gemini: { ...settings.providerConfigs.gemini },
+    anthropic: { ...settings.providerConfigs.anthropic },
+    custom: { ...settings.providerConfigs.custom },
+  };
+  const safePatch = {};
+
+  if (typeof patch.activeProvider === 'string' && VALID_PROVIDERS.has(patch.activeProvider)) {
+    safePatch.activeProvider = patch.activeProvider;
+    safePatch.scanMode = patch.activeProvider === 'ollama' ? 'ollama' : 'api';
+  } else if (patch.scanMode === 'ollama' || patch.scanMode === 'api') {
+    safePatch.scanMode = patch.scanMode;
+    if (patch.scanMode === 'ollama') safePatch.activeProvider = 'ollama';
+    else if (settings.activeProvider === 'ollama') safePatch.activeProvider = 'openai';
+  }
+
+  // Merge provider-specific config patch without erasing other providers.
+  if (patch.providerId && VALID_PROVIDERS.has(patch.providerId) && patch.providerConfig && typeof patch.providerConfig === 'object') {
+    const id = patch.providerId;
+    const cfg = patch.providerConfig;
+    if (id === 'ollama') {
+      if (typeof cfg.url === 'string') nextConfigs.ollama.url = validateLocalOllamaUrl(cfg.url);
+      if (typeof cfg.model === 'string') nextConfigs.ollama.model = cfg.model.trim();
+    } else {
+      if (typeof cfg.endpoint === 'string') {
+        nextConfigs[id].endpoint = cfg.endpoint.trim() ? validateApiEndpoint(cfg.endpoint) : (id === 'custom' ? '' : PROVIDER_META[id].defaultEndpoint);
+      }
+      if (typeof cfg.model === 'string') nextConfigs[id].model = cfg.model.trim();
+      if (id === 'anthropic' && typeof cfg.apiVersion === 'string' && cfg.apiVersion.trim()) {
+        nextConfigs.anthropic.apiVersion = cfg.apiVersion.trim();
+      }
+    }
+    safePatch.providerConfigs = nextConfigs;
+  }
+
+  // Legacy flat keys compatibility
+  if (typeof patch.ollamaUrl === 'string') {
+    nextConfigs.ollama.url = validateLocalOllamaUrl(patch.ollamaUrl);
+    safePatch.providerConfigs = nextConfigs;
+  }
+  if (typeof patch.ollamaModel === 'string') {
+    nextConfigs.ollama.model = patch.ollamaModel.trim();
+    safePatch.providerConfigs = nextConfigs;
+  }
+  if (typeof patch.apiEndpoint === 'string') {
+    const target = settings.activeProvider !== 'ollama' ? settings.activeProvider : 'openai';
+    nextConfigs[target].endpoint = patch.apiEndpoint.trim() ? validateApiEndpoint(patch.apiEndpoint) : '';
+    safePatch.providerConfigs = nextConfigs;
+  }
+  if (typeof patch.apiModel === 'string') {
+    const target = settings.activeProvider !== 'ollama' ? settings.activeProvider : 'openai';
+    nextConfigs[target].model = patch.apiModel.trim();
+    safePatch.providerConfigs = nextConfigs;
+  }
+
+  const finalProvider = safePatch.activeProvider || settings.activeProvider;
+  safePatch.ollamaUrl = nextConfigs.ollama.url;
+  safePatch.ollamaModel = nextConfigs.ollama.model;
+  if (finalProvider !== 'ollama') {
+    safePatch.apiEndpoint = nextConfigs[finalProvider].endpoint || '';
+    safePatch.apiModel = nextConfigs[finalProvider].model || '';
+  }
+
+  if (typeof patch.requireApiConsent === 'boolean') safePatch.requireApiConsent = patch.requireApiConsent;
+  if (VALID_RESPONSE_STYLES.has(patch.responseStyle)) safePatch.responseStyle = patch.responseStyle;
+  if (VALID_TONES.has(patch.explanationTone)) safePatch.explanationTone = patch.explanationTone;
+  if (VALID_IMAGE_DETAILS.has(patch.imageDetail)) safePatch.imageDetail = patch.imageDetail;
+  if (VALID_BUBBLE_SIZES.has(patch.bubbleSize)) safePatch.bubbleSize = patch.bubbleSize;
+  if (typeof patch.bubbleWidth === 'number' && Number.isFinite(patch.bubbleWidth)) {
+    safePatch.bubbleWidth = Math.min(440, Math.max(260, Math.round(patch.bubbleWidth)));
+  }
+  if (typeof patch.bubbleFontSize === 'number' && Number.isFinite(patch.bubbleFontSize)) {
+    safePatch.bubbleFontSize = Math.min(16, Math.max(11, Math.round(patch.bubbleFontSize)));
+  }
+  if (typeof patch.bubbleOpacity === 'number' && Number.isFinite(patch.bubbleOpacity)) {
+    safePatch.bubbleOpacity = Math.min(1, Math.max(0.72, Math.round(patch.bubbleOpacity * 100) / 100));
+  }
+  if (VALID_BUBBLE_PLACEMENTS.has(patch.bubblePlacement)) safePatch.bubblePlacement = patch.bubblePlacement;
+
+  applySettings(safePatch);
+  return getScanConfig();
+});
+ipcMain.handle('scan:apikey:save', (_e, key, provider) => {
+  const target = typeof provider === 'string' && VALID_PROVIDERS.has(provider) ? provider : (settings.activeProvider !== 'ollama' ? settings.activeProvider : 'openai');
+  saveApiKey(key, target);
+  return getScanConfig();
+});
+ipcMain.handle('scan:apikey:clear', (_e, provider) => {
+  const target = typeof provider === 'string' && VALID_PROVIDERS.has(provider) ? provider : (settings.activeProvider !== 'ollama' ? settings.activeProvider : 'openai');
+  clearApiKey(target);
+  return getScanConfig();
+});
+ipcMain.handle('scan:ollama:check', (_e, url) => checkOllama(url || settings.providerConfigs.ollama.url));
+ipcMain.handle('scan:provider:models', (_e, params = {}) => {
+  const provider = VALID_PROVIDERS.has(params.provider) ? params.provider : settings.activeProvider;
+  const config = params.config || settings.providerConfigs[provider] || {};
+  return discoverProviderModels({ provider, config });
+});
+ipcMain.handle('scan:api:models', (_e, params = {}) => listApiModels({
+  apiEndpoint: params.apiEndpoint || settings.apiEndpoint,
+}));
+ipcMain.handle('scan:provider:test', (_e, params = {}) => {
+  const provider = VALID_PROVIDERS.has(params.provider) ? params.provider : settings.activeProvider;
+  const config = params.config || settings.providerConfigs[provider] || {};
+  return testProviderConnection({
+    provider,
+    config,
+    includeGenerationProbe: params.includeGenerationProbe !== false,
+  });
+});
+ipcMain.handle('scan:api:test', (_e, params = {}) => testApiConnection({
+  apiEndpoint: params.apiEndpoint || settings.apiEndpoint,
+  apiModel: params.apiModel || settings.apiModel,
+}));
+
+// Never hide, destroy, or resize the Bee overlay window during screen capture.
+ipcMain.handle('scan:capture-memory', async () => captureToMemory());
+
+ipcMain.handle('scan:analyze', async (event, payload = {}) => {
+  cancelActiveScan();
+  const controller = new AbortController();
+  activeScanAbort = controller;
+  const activeProvider = VALID_PROVIDERS.has(settings.activeProvider) ? settings.activeProvider : 'ollama';
+  const activeModel = settings.providerConfigs[activeProvider]?.model || '';
+  const sendEvent = (channel, data) => {
+    try {
+      if (event?.sender && !event.sender.isDestroyed()) {
+        event.sender.send(channel, data);
+      }
+    } catch { /* ignore */ }
+  };
+  try {
+    const result = await analyzeCurrentScreen({
+      provider: activeProvider,
+      config: settings.providerConfigs[activeProvider] || {},
+      prompt: typeof payload.prompt === 'string' ? payload.prompt : '',
+      attachScreen: typeof payload.attachScreen === 'boolean' ? payload.attachScreen : undefined,
+      analysisMode: payload.analysisMode === 'detailed' ? 'detailed' : 'fast',
+      regenerate: payload.regenerate === true,
+      confirmed: payload.confirmed === true,
+      responseStyle: settings.responseStyle,
+      explanationTone: settings.explanationTone,
+      imageDetail: settings.imageDetail,
+      signal: controller.signal,
+      onStage: (stage) => sendEvent('scan:stream:stage', { stage }),
+      onChunk: (delta, fullText) => sendEvent('scan:stream:chunk', { delta, fullText }),
+    });
+    return { ok: true, ...result };
+  } catch (err) {
+    if (controller.signal.aborted) {
+      return {
+        ok: false,
+        error: {
+          kind: 'cancelled',
+          title: 'Cancelled',
+          message: 'Cancelled.',
+          provider: activeProvider,
+          model: activeModel,
+          stage: 'cancelled',
+          retryable: false,
+        },
+      };
+    }
+    const c = err?.classified || {};
+    return {
+      ok: false,
+      error: {
+        kind: c.kind || 'unknown',
+        title: c.title || 'Screen Scan failed',
+        message: c.message || err?.message || 'Screen Scan failed.',
+        status: c.status || 0,
+        providerCode: c.providerCode || '',
+        provider: c.provider || activeProvider,
+        model: c.model || activeModel,
+        stage: c.stage || 'image_analysis',
+        detail: c.detail || '',
+        retryable: Boolean(c.retryable),
+      },
+    };
+  } finally {
+    if (activeScanAbort === controller) activeScanAbort = null;
+  }
+});
+
+function syncBounds() {
+  if (!win) return;
+  const next = overlayBounds();
+  const cur = win.getBounds();
+  if (cur.x !== next.x || cur.y !== next.y || cur.width !== next.width || cur.height !== next.height) {
+    win.setBounds(next);
+  }
+}
 
 app.whenReady().then(() => {
   app.dock?.hide();
   createWindow();
   buildTray();
   setInterval(pollIdle, IDLE_POLL_MS);
-  screen.on('display-metrics-changed', () => win?.setBounds(stripBounds()));
-  screen.on('display-added', () => win?.setBounds(stripBounds()));
-  screen.on('display-removed', () => win?.setBounds(stripBounds()));
+  screen.on('display-metrics-changed', syncBounds);
+  screen.on('display-added', syncBounds);
+  screen.on('display-removed', syncBounds);
 });
 
 app.on('window-all-closed', () => app.quit());

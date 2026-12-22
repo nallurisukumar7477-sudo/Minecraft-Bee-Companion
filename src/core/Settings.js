@@ -1,11 +1,39 @@
 // Mirrors electron/settings.js; used as a fallback when running in a plain browser (npx vite).
+export const SIZES = { tiny: 64, small: 100, medium: 140, large: 190 };
+export const MOBS = { bee: 'Bee', axolotl: 'Axolotl' };
+
 export const DEFAULTS = {
   mob: 'bee',
-  petSize: 210,
+  petSize: SIZES.medium,
   autoWalk: true,
   walkSpeed: 1,
   idleSleepMin: 5,
   openAtLogin: false,
+  scanMode: 'ollama',
+  ollamaUrl: 'http://127.0.0.1:11434',
+  ollamaModel: '',
+  apiEndpoint: 'https://api.openai.com/v1/chat/completions',
+  apiModel: '',
+  activeProvider: 'ollama',
+  providerConfigs: {
+    ollama: { url: 'http://127.0.0.1:11434', model: '' },
+    openai: { endpoint: 'https://api.openai.com/v1/chat/completions', model: '' },
+    gemini: { endpoint: 'https://generativelanguage.googleapis.com/v1beta', model: '' },
+    anthropic: { endpoint: 'https://api.anthropic.com/v1/messages', model: '', apiVersion: '2023-06-01' },
+    custom: { endpoint: '', model: '', authHeader: 'Bearer' },
+  },
+  requireApiConsent: true,
+  responseStyle: 'concise',
+  explanationTone: 'beginner',
+  imageDetail: 'auto',
+  idleAnimation: true,
+  wingAnimation: true,
+  animSpeed: 1,
+  bubbleSize: 'compact',
+  bubbleWidth: 320,
+  bubbleFontSize: 13,
+  bubbleOpacity: 0.94,
+  bubblePlacement: 'auto',
 };
 
 const STORAGE_KEY = 'minecraft_mob.settings.v1';

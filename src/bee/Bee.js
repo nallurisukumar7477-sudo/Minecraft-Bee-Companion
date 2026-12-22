@@ -54,11 +54,17 @@ export class Bee {
     });
   }
 
-  animate(dt) {
-    this.bobPhase += dt * 3.2;
+  animate(dt, opts = {}) {
+    const wingAnim = opts.wingAnimation !== false;
+    const idleAnim = opts.idleAnimation !== false;
+    const speed = Math.min(2, Math.max(0.5, Number(opts.animSpeed) || 1));
+
+    if (idleAnim) this.bobPhase += dt * 3.2 * speed;
     const flying = 1 - this.grounded;
-    this.flapPhase += dt * FLAP_SPEED * (0.25 + 0.75 * flying);
-    const flap = Math.sin(this.flapPhase) * (0.08 + 0.3 * flying);
+    if (wingAnim) {
+      this.flapPhase += dt * FLAP_SPEED * speed * (0.25 + 0.75 * flying);
+    }
+    const flap = wingAnim ? Math.sin(this.flapPhase) * (0.08 + 0.3 * flying) : 0;
     if (!this.parts.loaded) return;
     const [wR, wL] = this.parts.wings; // model-space right (+x) and left (-x)
     const rest = 0.15 * flying;
