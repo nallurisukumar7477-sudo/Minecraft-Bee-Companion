@@ -80,18 +80,10 @@ function syncBubbleAppearance() {
   const key = [
     settings.mob ?? '',
     settings.chatTheme ?? '',
-    settings.chatAccentOverride ?? '',
-    settings.bubbleSize ?? '',
-    settings.bubbleWidth ?? '',
-    settings.chatMaxHeight ?? '',
-    settings.bubbleFontSize ?? '',
-    settings.bubbleOpacity ?? '',
-    settings.bubblePlacement ?? '',
-    settings.chatRadius ?? '',
-    settings.chatShadow ?? '',
-    settings.chatConnector ?? '',
-    settings.chatSpacing ?? '',
-    settings.chatTransitions ?? '',
+    settings.chatSizeMode ?? '',
+    settings.chatMotion ?? '',
+    settings.chatCustomWidth ?? '',
+    settings.chatCustomHeight ?? '',
     settings.chatReduceMotion ?? '',
   ].join('|');
   if (key === lastBubbleAppearanceKey) return;

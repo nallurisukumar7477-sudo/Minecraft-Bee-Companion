@@ -36,20 +36,25 @@ export const DEFAULTS = {
   idleAnimation: true,
   wingAnimation: true,
   animSpeed: 1,
-  bubbleSize: 'adaptive',
-  bubbleWidth: 368,
+  bubbleSize: 'compact',
+  bubbleWidth: 396,
   bubbleFontSize: 13,
   bubbleOpacity: 0.95,
   bubblePlacement: 'auto',
   chatTheme: 'auto',
   chatAccentOverride: '',
-  chatMaxHeight: 480,
+  chatMaxHeight: 448,
   chatRadius: 14,
   chatShadow: 'medium',
-  chatConnector: 'curved',
+  chatConnector: 'hidden',
   chatSpacing: 'comfortable',
   chatTransitions: true,
   chatReduceMotion: false,
+  // Upgrade 2.1: Free resize & simplified settings
+  chatSizeMode: 'compact',
+  chatMotion: 'normal',
+  chatCustomWidth: 396,
+  chatCustomHeight: 448,
 };
 
 const VALID_SCAN_MODES = new Set(['ollama', 'api']);
@@ -59,6 +64,8 @@ const VALID_CHAT_THEMES = new Set(['auto', 'bee', 'axolotl']);
 const VALID_CHAT_SHADOWS = new Set(['subtle', 'medium', 'strong']);
 const VALID_CHAT_CONNECTORS = new Set(['curved', 'minimal', 'hidden']);
 const VALID_CHAT_SPACINGS = new Set(['compact', 'comfortable', 'relaxed']);
+const VALID_CHAT_SIZE_MODES = new Set(['compact', 'free']);
+const VALID_CHAT_MOTIONS = new Set(['normal', 'reduced']);
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 const file = () => path.join(app.getPath('userData'), 'settings.json');
 
@@ -198,6 +205,20 @@ export function loadSettings() {
   if (!VALID_CHAT_SPACINGS.has(settings.chatSpacing)) settings.chatSpacing = DEFAULTS.chatSpacing;
   if (typeof settings.chatTransitions !== 'boolean') settings.chatTransitions = DEFAULTS.chatTransitions;
   if (typeof settings.chatReduceMotion !== 'boolean') settings.chatReduceMotion = DEFAULTS.chatReduceMotion;
+  if (!VALID_CHAT_SIZE_MODES.has(settings.chatSizeMode)) settings.chatSizeMode = DEFAULTS.chatSizeMode;
+  if (!VALID_CHAT_MOTIONS.has(settings.chatMotion)) {
+    settings.chatMotion = settings.chatReduceMotion ? 'reduced' : DEFAULTS.chatMotion;
+  }
+  if (typeof settings.chatCustomWidth !== 'number' || !Number.isFinite(settings.chatCustomWidth)) {
+    settings.chatCustomWidth = DEFAULTS.chatCustomWidth;
+  } else {
+    settings.chatCustomWidth = Math.min(1200, Math.max(300, Math.round(settings.chatCustomWidth)));
+  }
+  if (typeof settings.chatCustomHeight !== 'number' || !Number.isFinite(settings.chatCustomHeight)) {
+    settings.chatCustomHeight = DEFAULTS.chatCustomHeight;
+  } else {
+    settings.chatCustomHeight = Math.min(900, Math.max(280, Math.round(settings.chatCustomHeight)));
+  }
   return settings;
 }
 

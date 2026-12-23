@@ -91,7 +91,7 @@
         color: #6ee7b7;
       }
 
-      /* Attached themed companion speech bubble (Upgrade 2.0) */
+      /* Connector-free floating themed companion chat panel (Upgrade 2.1) */
       .bee-bubble,
       .bee-bubble *,
       .bee-bubble *::before,
@@ -101,7 +101,7 @@
       .bee-bubble {
         --bee-bg: rgba(23, 24, 29, 0.95);
         --bee-bg-solid: rgb(23, 24, 29);
-        --bee-border: rgba(232, 184, 75, 0.38);
+        --bee-border: rgba(232, 184, 75, 0.34);
         --bee-accent: #e8b84b;
         --bee-accent-hover: #f4ca64;
         --bee-accent-rgb: 232, 184, 75;
@@ -109,7 +109,7 @@
         --bee-accent-soft: rgba(232, 184, 75, 0.14);
         --bee-surface: rgba(255, 255, 255, 0.045);
         --bee-surface-hover: rgba(255, 255, 255, 0.09);
-        --bee-composer-bg: rgba(15, 16, 20, 0.72);
+        --bee-composer-bg: rgba(15, 16, 20, 0.78);
         --bee-input-bg: #101116;
         --bee-code-bg: #0d0e13;
         --bee-user-bg: rgba(232, 184, 75, 0.15);
@@ -118,17 +118,18 @@
         --bee-text: #f4f0e6;
         --bee-muted: #a39c8e;
         --bee-radius: 14px;
-        --bee-shadow: 0 14px 36px rgba(0, 0, 0, 0.48), 0 2px 10px rgba(232, 184, 75, 0.08), 0 0 0 1px rgba(255, 255, 255, 0.05) inset;
+        --bee-shadow: 0 18px 46px rgba(0, 0, 0, 0.56), 0 0 0 1px rgba(255, 255, 255, 0.05) inset, 0 0 28px rgba(var(--bee-accent-rgb), 0.08);
         --bee-msg-gap: 10px;
-        --bee-w: 368px;
-        --bee-max-h: min(480px, calc(100vh - 32px));
+        --bee-w: 396px;
+        --bee-h: 448px;
         position: fixed;
         left: 0;
         top: 0;
         z-index: 15;
-        width: var(--bee-w);
+        width: min(var(--bee-w), calc(100vw - 24px));
+        height: min(var(--bee-h), calc(100vh - 32px));
         max-width: calc(100vw - 24px);
-        max-height: var(--bee-max-h);
+        max-height: calc(100vh - 32px);
         display: flex;
         flex-direction: column;
         color: var(--bee-text);
@@ -141,32 +142,22 @@
         pointer-events: none;
         will-change: transform, opacity;
         transition:
-          opacity 160ms ease,
-          width 200ms cubic-bezier(0.22, 1, 0.36, 1),
-          max-height 200ms cubic-bezier(0.22, 1, 0.36, 1),
-          visibility 0s linear 160ms;
+          opacity 170ms cubic-bezier(0.22, 1, 0.36, 1),
+          visibility 0s linear 170ms;
       }
       .bee-bubble.open {
         opacity: 1;
         visibility: visible;
         pointer-events: auto;
         transition:
-          opacity 160ms ease,
-          width 200ms cubic-bezier(0.22, 1, 0.36, 1),
-          max-height 200ms cubic-bezier(0.22, 1, 0.36, 1),
+          opacity 170ms cubic-bezier(0.22, 1, 0.36, 1),
           visibility 0s linear 0s;
       }
-      .bee-bubble.is-compact {
-        width: min(340px, calc(100vw - 24px));
-        max-height: min(310px, calc(100vh - 32px));
-      }
-      .bee-bubble.is-adaptive {
-        width: var(--bee-w);
-        max-height: var(--bee-max-h);
-      }
-      .bee-bubble.is-expanded {
-        width: min(600px, calc(100vw - 32px)) !important;
-        max-height: min(680px, calc(100vh - 32px)) !important;
+      .bee-bubble.is-resizing,
+      .bee-bubble.is-resizing * {
+        user-select: none !important;
+        -webkit-user-select: none !important;
+        transition: none !important;
       }
       .bee-bubble.no-transitions,
       .bee-bubble.no-transitions *,
@@ -185,7 +176,7 @@
         position: relative;
         z-index: 2;
         width: 100%;
-        max-height: inherit;
+        height: 100%;
         min-width: 0;
         min-height: 0;
         display: flex;
@@ -193,43 +184,61 @@
         overflow: hidden;
         border-radius: var(--bee-radius);
         background: var(--bee-bg);
-        border: 1.5px solid var(--bee-border);
+        border: 1px solid var(--bee-border);
         box-shadow: var(--bee-shadow);
-        transition: background 180ms ease, border-color 180ms ease, border-radius 160ms ease, box-shadow 180ms ease;
+        transition: background 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
       }
-      /* Curved SVG Comic Connector */
-      .bee-bubble__connector {
+      /* Subtle Free-Resize Corner Handle (only visible in Free mode) */
+      .bee-bubble__resize-handle {
         position: absolute;
-        z-index: 1;
-        pointer-events: none;
-        overflow: visible;
-        transition: opacity 150ms ease;
-      }
-      .bee-bubble__connector path {
-        transition: fill 180ms ease, stroke 180ms ease;
-      }
-      .bee-bubble[data-connector='hidden'] .bee-bubble__connector {
-        opacity: 0;
+        right: 3px;
+        bottom: 3px;
+        width: 18px;
+        height: 18px;
+        z-index: 25;
         display: none;
+        align-items: flex-end;
+        justify-content: flex-end;
+        padding: 3px;
+        cursor: nwse-resize;
+        touch-action: none;
+        color: var(--bee-muted);
+        border-radius: 6px;
+        transition: color 120ms ease, background 120ms ease;
       }
-      .bee-bubble[data-connector='minimal'] .bee-bubble__connector {
-        width: 12px;
-        height: 12px;
+      .bee-bubble[data-size-mode='free'] .bee-bubble__resize-handle {
+        display: flex;
       }
-      .bee-bubble[data-tail='left'] .bee-bubble__connector {
-        left: -13px;
-        top: var(--tail-top, 55%);
-        transform: translateY(-50%);
+      .bee-bubble__resize-handle:hover,
+      .bee-bubble.is-resizing .bee-bubble__resize-handle {
+        color: var(--bee-accent-text);
+        background: var(--bee-accent-soft);
       }
-      .bee-bubble[data-tail='right'] .bee-bubble__connector {
-        right: -13px;
-        top: var(--tail-top, 55%);
-        transform: translateY(-50%) scaleX(-1);
+      .bee-bubble__free-btn {
+        height: 24px;
+        padding: 0 7px;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 7px;
+        background: transparent;
+        color: #cbd5e1;
+        font-size: 10.5px;
+        font-weight: 600;
+        line-height: 1;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        flex-shrink: 0;
+        transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
       }
-      .bee-bubble[data-tail='bottom'] .bee-bubble__connector {
-        bottom: -13px;
-        left: var(--tail-left, 50%);
-        transform: translateX(-50%) rotate(-90deg);
+      .bee-bubble__free-btn:hover {
+        background: var(--bee-surface-hover);
+        color: #fff;
+      }
+      .bee-bubble__free-btn.is-active {
+        background: var(--bee-accent-soft);
+        border-color: var(--bee-accent);
+        color: var(--bee-accent-text);
       }
       /* Header */
       .bee-bubble__head {
@@ -693,6 +702,27 @@
         text-transform: uppercase;
         letter-spacing: 0.04em;
       }
+      .bee-bubble__code-actions {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        flex-shrink: 0;
+      }
+      .bee-bubble__code-toggle {
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 5px;
+        background: rgba(255, 255, 255, 0.05);
+        color: #cbd5e1;
+        font-size: 10px;
+        font-weight: 600;
+        padding: 2px 7px;
+        cursor: pointer;
+        flex-shrink: 0;
+      }
+      .bee-bubble__code-toggle:hover {
+        background: rgba(255, 255, 255, 0.12);
+        color: #fff;
+      }
       .bee-bubble__code-copy {
         border: 1px solid var(--bee-border);
         border-radius: 5px;
@@ -710,14 +740,18 @@
       .bee-bubble__code {
         margin: 0;
         padding: 9px 10px;
-        overflow-x: auto;
+        max-height: 210px;
+        overflow: auto;
         font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
         font-size: 11.5px;
         line-height: 1.5;
         color: #e5e7eb;
         white-space: pre;
         scrollbar-width: thin;
-        scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+        scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+      }
+      .bee-bubble__code-wrap.is-code-expanded .bee-bubble__code {
+        max-height: none;
       }
       .tok-cmt { color: #6b7280; font-style: italic; }
       .tok-str { color: #86efac; }

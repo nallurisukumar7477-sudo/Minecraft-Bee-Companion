@@ -1,12 +1,14 @@
 import {
+  DEFAULT_CHAT_H,
+  DEFAULT_CHAT_W,
+  MIN_CHAT_H,
+  MIN_CHAT_W,
   applyChatThemeVars,
-  VALID_BUBBLE_PLACEMENTS,
-  VALID_BUBBLE_SIZES,
-  VALID_CONNECTOR_STYLES,
 } from '../core/themes.js';
 
 const MARGIN = 12;
-const GAP = 16;
+const GAP = 14;
+const CODE_COLLAPSE_LINES = 12;
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -44,7 +46,7 @@ function highlightCodeHtml(code, lang = '') {
   });
 }
 
-/** Safe, dependency-free Markdown renderer with fenced code blocks and Copy Code buttons. */
+/** Safe, dependency-free Markdown renderer with capped code blocks, Show More/Less, and Copy Code. */
 function renderMarkdownInto(container, markdownText) {
   container.innerHTML = '';
   const text = String(markdownText || '');
@@ -58,6 +60,8 @@ function renderMarkdownInto(container, markdownText) {
       const header = (nl === -1 ? '' : inner.slice(0, nl)).trim();
       const code = nl === -1 ? inner : inner.slice(nl + 1).replace(/\n$/, '');
       const lang = header || 'code';
+      const lineCount = code.split('\n').length;
+      const isLong = lineCount > CODE_COLLAPSE_LINES;
 
       const wrap = document.createElement('div');
       wrap.className = 'bee-bubble__code-wrap';
@@ -65,23 +69,41 @@ function renderMarkdownInto(container, markdownText) {
       const head = document.createElement('div');
       head.className = 'bee-bubble__code-head';
       const label = document.createElement('span');
-      label.textContent = lang;
+      label.textContent = isLong ? `${lang} · ${lineCount} lines` : lang;
+
+      const headBtns = document.createElement('div');
+      headBtns.className = 'bee-bubble__code-actions';
+
+      if (isLong) {
+        const toggleBtn = document.createElement('button');
+        toggleBtn.type = 'button';
+        toggleBtn.className = 'bee-bubble__code-toggle';
+        toggleBtn.textContent = 'Show more';
+        toggleBtn.addEventListener('click', () => {
+          const expanded = wrap.classList.toggle('is-code-expanded');
+          toggleBtn.textContent = expanded ? 'Show less' : 'Show more';
+        });
+        headBtns.appendChild(toggleBtn);
+      }
+
       const copyBtn = document.createElement('button');
       copyBtn.type = 'button';
       copyBtn.className = 'bee-bubble__code-copy';
-      copyBtn.textContent = 'Copy code';
+      copyBtn.textContent = 'Copy';
       copyBtn.addEventListener('click', async () => {
         try {
           await navigator.clipboard.writeText(code);
           copyBtn.textContent = 'Copied!';
-          setTimeout(() => { copyBtn.textContent = 'Copy code'; }, 1400);
+          setTimeout(() => { copyBtn.textContent = 'Copy'; }, 1400);
         } catch {
           copyBtn.textContent = 'Failed';
-          setTimeout(() => { copyBtn.textContent = 'Copy code'; }, 1400);
+          setTimeout(() => { copyBtn.textContent = 'Copy'; }, 1400);
         }
       });
+      headBtns.appendChild(copyBtn);
+
       head.appendChild(label);
-      head.appendChild(copyBtn);
+      head.appendChild(headBtns);
 
       const pre = document.createElement('pre');
       pre.className = 'bee-bubble__code';
@@ -142,11 +164,11 @@ function renderMarkdownInto(container, markdownText) {
 }
 
 /**
- * Compact themed conversational dialogue bubble visually attached to the companion.
- * Supports normal Chat mode and Screen Scan & Observe inside the same interface,
- * with progressive streaming, curved SVG comic connector, 3 sizing modes
- * (Compact / Adaptive / Expanded), automatic Bee & Axolotl themes, and
- * non-activating window focus handling so background media never pauses on click.
+ * Connector-free floating companion chat panel (Upgrade 2.1).
+ * Fixed compact dimensions (396 × 448) by default — never auto-grows on long replies or code.
+ * Includes a compact header Free resize toggle with bottom-right drag handle, Reset Size,
+ * Show More/Less for long code blocks, automatic Bee/Axolotl theming, and non-activating
+ * Electron window focus handling so background media playback is never interrupted.
  */
 export class SpeechBubble {
   constructor({ scanHost, mobHost, settings = {}, onOpenChange = null, parent = document.body }) {
@@ -156,9 +178,6 @@ export class SpeechBubble {
     this.onOpenChange = onOpenChange;
     this.isOpen = false;
     this.busy = false;
-    this.sizeMode = 'adaptive';
-    this.prevSizeMode = 'adaptive';
-    this.expanded = false;
     this.menuOpen = false;
     this.analysisMode = 'fast';
     this.hasCapture = false;
@@ -174,11 +193,17 @@ export class SpeechBubble {
     this.composerFocused = false;
     this.blurReleaseTimer = null;
 
+    // Fixed compact / Free resize state
+    this.sizeMode = 'compact';
+    this.customW = DEFAULT_CHAT_W;
+    this.customH = DEFAULT_CHAT_H;
+    this.resizing = false;
+
     this.el = document.createElement('div');
-    this.el.className = 'bee-bubble is-adaptive';
+    this.el.className = 'bee-bubble';
     this.el.setAttribute('role', 'dialog');
     this.el.setAttribute('aria-label', 'Companion Chat');
-    this.el.dataset.connector = 'curved';
+    this.el.dataset.sizeMode = 'compact';
     this.el.innerHTML = `
       <div class="bee-bubble__shell">
         <div class="bee-bubble__head">
@@ -189,14 +214,22 @@ export class SpeechBubble {
             <span class="bee-bubble__model"></span>
           </div>
           <div class="bee-bubble__head-actions">
+            <button type="button" class="bee-bubble__free-btn" title="Enable free chat resizing" aria-label="Enable free chat resizing" aria-pressed="false">
+              <svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M7.5 1.5h3v3M4.5 10.5h-3v-3M10.5 1.5l-3.5 3.5M1.5 10.5L5 7"/>
+              </svg>
+              <span>Free</span>
+            </button>
             <button type="button" class="bee-bubble__icon-btn bee-bubble__new" title="New chat" aria-label="New chat">＋</button>
-            <button type="button" class="bee-bubble__icon-btn bee-bubble__expand" title="Expand chat" aria-label="Expand chat">⤢</button>
             <div class="bee-bubble__menu-wrap">
               <button type="button" class="bee-bubble__icon-btn bee-bubble__more" title="More options" aria-label="More options" aria-expanded="false">⋯</button>
               <div class="bee-bubble__menu hidden" role="menu">
                 <button type="button" class="bee-bubble__menu-item bee-bubble__menu-mode" role="menuitem">
                   <span>Analysis mode</span>
                   <span class="bee-bubble__menu-pill">Fast</span>
+                </button>
+                <button type="button" class="bee-bubble__menu-item bee-bubble__reset-size" role="menuitem">
+                  <span>Reset chat size</span>
                 </button>
                 <button type="button" class="bee-bubble__menu-item bee-bubble__clear" role="menuitem">
                   <span>Clear conversation</span>
@@ -208,7 +241,10 @@ export class SpeechBubble {
         </div>
         <div class="bee-bubble__subbar">
           <span class="bee-bubble__ctx">Chat only</span>
-          <button type="button" class="bee-bubble__mode-toggle" title="Toggle Fast / Detailed analysis">Fast</button>
+          <div class="bee-bubble__subbar-actions">
+            <button type="button" class="bee-bubble__mode-toggle bee-bubble__reset-chip hidden" title="Reset to compact 396×448 size">Reset size</button>
+            <button type="button" class="bee-bubble__mode-toggle bee-bubble__analysis-toggle" title="Toggle Fast / Detailed analysis">Fast</button>
+          </div>
         </div>
         <div class="bee-bubble__body">
           <div class="bee-bubble__status hidden">
@@ -234,10 +270,12 @@ export class SpeechBubble {
           <button type="button" class="bee-bubble__stop hidden" title="Stop generating">Stop</button>
           <button type="submit" class="bee-bubble__send" title="Send message" aria-label="Send message">↵</button>
         </form>
+        <div class="bee-bubble__resize-handle" title="Drag to resize chat" aria-label="Resize chat">
+          <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" aria-hidden="true">
+            <path d="M9 3.5L3.5 9M9 7L7 9"/>
+          </svg>
+        </div>
       </div>
-      <svg class="bee-bubble__connector" width="14" height="28" viewBox="0 0 14 28" aria-hidden="true">
-        <path d="M14,0 C11,8 6,12 1,14 C6,16 11,20 14,28" fill="var(--bee-bg)" stroke="var(--bee-border)" stroke-width="1.5" stroke-linejoin="round" />
-      </svg>
     `;
 
     this.shellEl = this.el.querySelector('.bee-bubble__shell');
@@ -246,15 +284,17 @@ export class SpeechBubble {
     this.modeEl = this.el.querySelector('.bee-bubble__mode');
     this.modelEl = this.el.querySelector('.bee-bubble__model');
     this.ctxEl = this.el.querySelector('.bee-bubble__ctx');
+    this.freeBtn = this.el.querySelector('.bee-bubble__free-btn');
     this.newBtn = this.el.querySelector('.bee-bubble__new');
-    this.expandBtn = this.el.querySelector('.bee-bubble__expand');
     this.moreBtn = this.el.querySelector('.bee-bubble__more');
     this.menuEl = this.el.querySelector('.bee-bubble__menu');
     this.menuModeBtn = this.el.querySelector('.bee-bubble__menu-mode');
     this.menuModePill = this.el.querySelector('.bee-bubble__menu-pill');
+    this.resetSizeMenuBtn = this.el.querySelector('.bee-bubble__reset-size');
+    this.resetChipBtn = this.el.querySelector('.bee-bubble__reset-chip');
     this.clearBtn = this.el.querySelector('.bee-bubble__clear');
     this.closeBtn = this.el.querySelector('.bee-bubble__close');
-    this.modeToggleBtn = this.el.querySelector('.bee-bubble__mode-toggle');
+    this.modeToggleBtn = this.el.querySelector('.bee-bubble__analysis-toggle');
     this.statusEl = this.el.querySelector('.bee-bubble__status');
     this.statusTextEl = this.el.querySelector('.bee-bubble__status-text');
     this.cancelBtn = this.el.querySelector('.bee-bubble__cancel');
@@ -269,7 +309,7 @@ export class SpeechBubble {
     this.scanBtn = this.el.querySelector('.bee-bubble__scan-btn');
     this.stopBtn = this.el.querySelector('.bee-bubble__stop');
     this.sendBtn = this.el.querySelector('.bee-bubble__send');
-    this.connectorEl = this.el.querySelector('.bee-bubble__connector');
+    this.resizeHandle = this.el.querySelector('.bee-bubble__resize-handle');
     this.bodyEl = this.el.querySelector('.bee-bubble__body');
 
     const toggleAnalysisMode = () => {
@@ -285,6 +325,12 @@ export class SpeechBubble {
       toggleAnalysisMode();
       this.#setMenuOpen(false);
     });
+    this.freeBtn.addEventListener('click', () => this.toggleFreeResize());
+    this.resetSizeMenuBtn.addEventListener('click', () => {
+      this.#setMenuOpen(false);
+      this.resetSize();
+    });
+    this.resetChipBtn.addEventListener('click', () => this.resetSize());
     this.moreBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       this.#setMenuOpen(!this.menuOpen);
@@ -292,15 +338,6 @@ export class SpeechBubble {
     this.newBtn.addEventListener('click', () => {
       this.#setMenuOpen(false);
       this.newChat();
-    });
-    this.expandBtn.addEventListener('click', () => {
-      this.#setMenuOpen(false);
-      if (this.sizeMode === 'expanded') {
-        this.#setSizeMode(this.prevSizeMode === 'expanded' ? 'adaptive' : this.prevSizeMode);
-      } else {
-        this.prevSizeMode = this.sizeMode;
-        this.#setSizeMode('expanded');
-      }
     });
     this.clearBtn.addEventListener('click', () => {
       this.#setMenuOpen(false);
@@ -321,7 +358,7 @@ export class SpeechBubble {
       this.#submitInput();
     });
 
-    // Keep pointer events inside the bubble from reaching the canvas/pet beneath,
+    // Keep pointer events inside the panel from reaching the canvas/pet beneath,
     // WITHOUT stealing foreground OS focus from YouTube/music apps on general clicks.
     this.el.addEventListener('pointerdown', (e) => {
       if (this.menuOpen && !e.target.closest('.bee-bubble__menu-wrap')) {
@@ -385,6 +422,8 @@ export class SpeechBubble {
       }
     });
 
+    this.#bindResizeHandle();
+
     if (this.scanHost?.onStage) {
       this.unsubStage = this.scanHost.onStage((data) => {
         if (this.busy && data?.stage) this.statusTextEl.textContent = data.stage;
@@ -401,6 +440,112 @@ export class SpeechBubble {
     parent.appendChild(this.el);
   }
 
+  #bindResizeHandle() {
+    let startX = 0;
+    let startY = 0;
+    let startW = DEFAULT_CHAT_W;
+    let startH = DEFAULT_CHAT_H;
+    let pointerId = null;
+
+    const clampW = (w) => Math.round(Math.min(Math.max(MIN_CHAT_W, w), Math.max(MIN_CHAT_W, window.innerWidth - 24)));
+    const clampH = (h) => Math.round(Math.min(Math.max(MIN_CHAT_H, h), Math.max(MIN_CHAT_H, window.innerHeight - 32)));
+
+    this.resizeHandle.addEventListener('pointerdown', (e) => {
+      if (this.sizeMode !== 'free' || e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      pointerId = e.pointerId;
+      startX = e.clientX;
+      startY = e.clientY;
+      startW = this.el.offsetWidth || this.customW;
+      startH = this.el.offsetHeight || this.customH;
+      this.resizing = true;
+      this.el.classList.add('is-resizing');
+      try { this.resizeHandle.setPointerCapture(pointerId); } catch { /* ignore */ }
+    });
+
+    this.resizeHandle.addEventListener('pointermove', (e) => {
+      if (!this.resizing || e.pointerId !== pointerId) return;
+      e.preventDefault();
+      e.stopPropagation();
+      this.customW = clampW(startW + (e.clientX - startX));
+      this.customH = clampH(startH + (e.clientY - startY));
+      this.#applyDimensions();
+      // Keep right/bottom edges inside viewport during drag.
+      const maxX = Math.max(MARGIN, window.innerWidth - this.customW - MARGIN);
+      const maxY = Math.max(MARGIN, window.innerHeight - this.customH - MARGIN);
+      if (this.bx > maxX) this.bx = maxX;
+      if (this.by > maxY) this.by = maxY;
+      this.el.style.transform = `translate3d(${Math.round(this.bx)}px, ${Math.round(this.by)}px, 0)`;
+    });
+
+    const finishDrag = (e) => {
+      if (!this.resizing || (pointerId !== null && e.pointerId !== pointerId)) return;
+      this.resizing = false;
+      this.el.classList.remove('is-resizing');
+      try { this.resizeHandle.releasePointerCapture(pointerId); } catch { /* ignore */ }
+      pointerId = null;
+      this.#persistSizePatch({
+        chatCustomWidth: this.customW,
+        chatCustomHeight: this.customH,
+      });
+    };
+
+    this.resizeHandle.addEventListener('pointerup', finishDrag);
+    this.resizeHandle.addEventListener('pointercancel', finishDrag);
+  }
+
+  #persistSizePatch(patch) {
+    Object.assign(this.settings, patch);
+    if (this.mobHost?.saveSettings) {
+      this.mobHost.saveSettings(patch).catch(() => {});
+    } else if (this.mobHost?.setSettings) {
+      this.mobHost.setSettings(patch);
+    }
+    this.#syncSizeUi();
+  }
+
+  #applyDimensions() {
+    const w = Math.min(Math.max(MIN_CHAT_W, Math.round(this.customW || DEFAULT_CHAT_W)), Math.max(MIN_CHAT_W, window.innerWidth - 24));
+    const h = Math.min(Math.max(MIN_CHAT_H, Math.round(this.customH || DEFAULT_CHAT_H)), Math.max(MIN_CHAT_H, window.innerHeight - 32));
+    this.el.style.setProperty('--bee-w', `${w}px`);
+    this.el.style.setProperty('--bee-h', `${h}px`);
+  }
+
+  #isCustomSize() {
+    return Math.abs((this.customW || DEFAULT_CHAT_W) - DEFAULT_CHAT_W) > 2
+      || Math.abs((this.customH || DEFAULT_CHAT_H) - DEFAULT_CHAT_H) > 2;
+  }
+
+  #syncSizeUi() {
+    const isFree = this.sizeMode === 'free';
+    this.el.dataset.sizeMode = isFree ? 'free' : 'compact';
+    this.freeBtn.classList.toggle('is-active', isFree);
+    this.freeBtn.setAttribute('aria-pressed', String(isFree));
+    this.freeBtn.title = isFree ? 'Lock chat size (Free mode active)' : 'Enable free chat resizing';
+    this.freeBtn.setAttribute('aria-label', this.freeBtn.title);
+    this.resetChipBtn.classList.toggle('hidden', !this.#isCustomSize());
+  }
+
+  toggleFreeResize() {
+    this.sizeMode = this.sizeMode === 'free' ? 'compact' : 'free';
+    this.#persistSizePatch({
+      chatSizeMode: this.sizeMode,
+      chatCustomWidth: this.customW,
+      chatCustomHeight: this.customH,
+    });
+  }
+
+  resetSize() {
+    this.customW = DEFAULT_CHAT_W;
+    this.customH = DEFAULT_CHAT_H;
+    this.#applyDimensions();
+    this.#persistSizePatch({
+      chatCustomWidth: DEFAULT_CHAT_W,
+      chatCustomHeight: DEFAULT_CHAT_H,
+    });
+  }
+
   #setMenuOpen(on) {
     this.menuOpen = Boolean(on);
     this.menuEl.classList.toggle('hidden', !this.menuOpen);
@@ -409,7 +554,7 @@ export class SpeechBubble {
 
   #autoResizeInput() {
     this.inputEl.style.height = 'auto';
-    const next = Math.min(112, Math.max(34, this.inputEl.scrollHeight));
+    const next = Math.min(96, Math.max(34, this.inputEl.scrollHeight));
     this.inputEl.style.height = `${next}px`;
   }
 
@@ -421,66 +566,33 @@ export class SpeechBubble {
     this.#sendChat(q);
   }
 
-  #setSizeMode(mode) {
-    const next = VALID_BUBBLE_SIZES.has(mode) ? mode : 'adaptive';
-    const prevTop = this.bodyEl.scrollTop;
-    const wasAtBottom = this.#isNearBottom();
-
-    this.sizeMode = next;
-    this.expanded = next === 'expanded';
-    this.el.classList.remove('is-compact', 'is-adaptive', 'is-expanded');
-    this.el.classList.add(`is-${next}`);
-
-    this.expandBtn.textContent = this.expanded ? '⤡' : '⤢';
-    this.expandBtn.title = this.expanded ? 'Restore chat size' : 'Expand chat';
-    this.expandBtn.setAttribute('aria-label', this.expandBtn.title);
-
-    // Keep conversation anchored smoothly after size change.
-    requestAnimationFrame(() => {
-      if (wasAtBottom) this.bodyEl.scrollTop = this.bodyEl.scrollHeight;
-      else this.bodyEl.scrollTop = prevTop;
-    });
-  }
-
   #companionLabel() {
     return this.settings?.mob === 'axolotl' ? 'Axolotl' : 'Bee';
   }
 
   applyAppearance(s = this.settings) {
     this.settings = { ...this.settings, ...s };
-    applyChatThemeVars(this.el, this.settings);
+    applyChatThemeVars(this.el, {
+      ...this.settings,
+      chatAccentOverride: '',
+      bubbleOpacity: 0.95,
+      chatRadius: 14,
+      chatShadow: 'medium',
+      chatSpacing: 'comfortable',
+    });
 
-    const rawWidth = Number(this.settings?.bubbleWidth);
-    const width = Number.isFinite(rawWidth) ? Math.min(460, Math.max(280, Math.round(rawWidth))) : 368;
-    const rawMaxH = Number(this.settings?.chatMaxHeight);
-    const maxH = Number.isFinite(rawMaxH) ? Math.min(720, Math.max(300, Math.round(rawMaxH))) : 480;
-    const rawFont = Number(this.settings?.bubbleFontSize);
-    const fontSize = Number.isFinite(rawFont) ? Math.min(16, Math.max(11, Math.round(rawFont))) : 13;
+    const reducedMotion = this.settings?.chatMotion === 'reduced' || Boolean(this.settings?.chatReduceMotion);
+    this.el.classList.toggle('no-transitions', reducedMotion);
 
-    this.placementPref = VALID_BUBBLE_PLACEMENTS.has(this.settings?.bubblePlacement)
-      ? this.settings.bubblePlacement
-      : 'auto';
-
-    const connector = VALID_CONNECTOR_STYLES.has(this.settings?.chatConnector)
-      ? this.settings.chatConnector
-      : 'curved';
-    this.el.dataset.connector = connector;
-
-    const disableMotion = this.settings?.chatTransitions === false || Boolean(this.settings?.chatReduceMotion);
-    this.el.classList.toggle('no-transitions', disableMotion);
-
-    this.el.style.setProperty('--bee-w', `${width}px`);
-    this.el.style.setProperty('--bee-max-h', `min(${maxH}px, calc(100vh - 32px))`);
-    this.el.style.fontSize = `${fontSize}px`;
-
-    const prefSize = VALID_BUBBLE_SIZES.has(this.settings?.bubbleSize) ? this.settings.bubbleSize : 'adaptive';
-    if (!this.isOpen) {
-      this.prevSizeMode = prefSize === 'expanded' ? 'adaptive' : prefSize;
-      this.#setSizeMode(prefSize);
-    } else if (this.sizeMode !== 'expanded') {
-      this.#setSizeMode(prefSize);
+    this.sizeMode = this.settings?.chatSizeMode === 'free' ? 'free' : 'compact';
+    if (!this.resizing) {
+      const rw = Number(this.settings?.chatCustomWidth);
+      const rh = Number(this.settings?.chatCustomHeight);
+      this.customW = Number.isFinite(rw) ? Math.min(1200, Math.max(MIN_CHAT_W, Math.round(rw))) : DEFAULT_CHAT_W;
+      this.customH = Number.isFinite(rh) ? Math.min(900, Math.max(MIN_CHAT_H, Math.round(rh))) : DEFAULT_CHAT_H;
+      this.#applyDimensions();
     }
-
+    this.#syncSizeUi();
     this.labelEl.textContent = this.#companionLabel();
   }
 
@@ -610,10 +722,6 @@ export class SpeechBubble {
   }
 
   #updateStreamingMessage(fullText) {
-    if (this.sizeMode !== 'expanded' && (fullText.length > 640 || fullText.includes('```'))) {
-      this.prevSizeMode = this.sizeMode;
-      this.#setSizeMode('expanded');
-    }
     const stick = this.#isNearBottom();
     if (this.streamingMsgIndex < 0 || !this.messages[this.streamingMsgIndex]) {
       this.messages.push({
@@ -721,7 +829,7 @@ export class SpeechBubble {
     else this.bodyEl.scrollTop = prevTop;
   }
 
-  /** Opens the bubble in normal Chat mode — NO screen capture, NO forced OS focus steal. */
+  /** Opens the floating panel in normal Chat mode — NO screen capture, NO forced OS focus steal. */
   async startChat() {
     this.applyAppearance(this.settings);
     const wasOpen = this.isOpen;
@@ -744,7 +852,7 @@ export class SpeechBubble {
     this.#showGreeting();
   }
 
-  /** Opens the bubble and starts with a fresh Screen Scan & Observe turn without stealing OS focus. */
+  /** Opens the floating panel and starts with a fresh Screen Scan & Observe turn. */
   async startScan() {
     this.applyAppearance(this.settings);
     const wasOpen = this.isOpen;
@@ -894,11 +1002,6 @@ export class SpeechBubble {
         this.messages.push(finalMsg);
       }
       this.streamingMsgIndex = -1;
-      const replyStr = String(finalMsg.observation?.reply || '');
-      if (this.sizeMode !== 'expanded' && (replyStr.length > 640 || replyStr.includes('```'))) {
-        this.prevSizeMode = this.sizeMode;
-        this.#setSizeMode('expanded');
-      }
       this.#renderMessages(this.#isNearBottom());
     } catch (err) {
       this.#setBusy(false);
@@ -927,11 +1030,10 @@ export class SpeechBubble {
     this.composerFocused = false;
     this.isOpen = false;
     this.positioned = false;
+    this.resizing = false;
     this.#setMenuOpen(false);
     this.hasCapture = false;
-    this.el.classList.remove('open');
-    const prefSize = VALID_BUBBLE_SIZES.has(this.settings?.bubbleSize) ? this.settings.bubbleSize : 'adaptive';
-    this.#setSizeMode(prefSize);
+    this.el.classList.remove('open', 'is-resizing');
     this.inputEl.blur();
     this.mobHost?.setFocusable?.(false);
     this.scanHost?.cancel?.();
@@ -947,45 +1049,28 @@ export class SpeechBubble {
     this.onOpenChange?.(false);
   }
 
-  /** Smoothly tracks the companion and keeps the curved SVG comic connector aimed at its center. */
+  /** Positions the connector-free floating panel cleanly near the companion without overlap. */
   updatePosition(dt, petX, petTopY, petBottomY, petHalfW, viewW, viewH) {
-    if (!this.isOpen) return;
-    const w = this.el.offsetWidth || 368;
-    const h = this.el.offsetHeight || 220;
+    if (!this.isOpen || this.resizing) return;
+    const w = this.el.offsetWidth || this.customW || DEFAULT_CHAT_W;
+    const h = this.el.offsetHeight || this.customH || DEFAULT_CHAT_H;
     const petMidY = (petTopY + petBottomY) / 2;
 
     let targetX;
     let targetY;
-    let tailSide = 'left';
 
-    const pref = this.placementPref || 'auto';
     const fitsRight = petX + petHalfW + GAP + w <= viewW - MARGIN;
     const fitsLeft = petX - petHalfW - GAP - w >= MARGIN;
 
-    if (pref === 'right' && fitsRight) {
+    if (fitsRight) {
       targetX = petX + petHalfW + GAP;
-      targetY = petMidY - h * 0.55;
-      tailSide = 'left';
-    } else if (pref === 'left' && fitsLeft) {
-      targetX = petX - petHalfW - GAP - w;
-      targetY = petMidY - h * 0.55;
-      tailSide = 'right';
-    } else if (pref === 'top') {
-      targetX = petX - w / 2;
-      targetY = petTopY - GAP - h;
-      tailSide = 'bottom';
-    } else if (fitsRight) {
-      targetX = petX + petHalfW + GAP;
-      targetY = petMidY - h * 0.55;
-      tailSide = 'left';
+      targetY = petMidY - h * 0.52;
     } else if (fitsLeft) {
       targetX = petX - petHalfW - GAP - w;
-      targetY = petMidY - h * 0.55;
-      tailSide = 'right';
+      targetY = petMidY - h * 0.52;
     } else {
       targetX = petX - w / 2;
       targetY = petTopY - GAP - h;
-      tailSide = 'bottom';
     }
 
     targetX = Math.max(MARGIN, Math.min(viewW - w - MARGIN, targetX));
@@ -1002,14 +1087,5 @@ export class SpeechBubble {
     }
 
     this.el.style.transform = `translate3d(${Math.round(this.bx)}px, ${Math.round(this.by)}px, 0)`;
-    this.el.dataset.tail = tailSide;
-
-    if (tailSide === 'left' || tailSide === 'right') {
-      const relY = Math.max(26, Math.min(h - 26, petMidY - this.by));
-      this.el.style.setProperty('--tail-top', `${Math.round(relY)}px`);
-    } else {
-      const relX = Math.max(28, Math.min(w - 28, petX - this.bx));
-      this.el.style.setProperty('--tail-left', `${Math.round(relX)}px`);
-    }
   }
 }

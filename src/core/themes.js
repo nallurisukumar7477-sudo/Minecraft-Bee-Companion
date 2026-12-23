@@ -6,10 +6,17 @@
 
 export const VALID_CHAT_THEMES = new Set(['auto', 'bee', 'axolotl']);
 export const VALID_BUBBLE_SIZES = new Set(['compact', 'adaptive', 'expanded']);
+export const VALID_CHAT_SIZE_MODES = new Set(['compact', 'free']);
+export const VALID_CHAT_MOTIONS = new Set(['normal', 'reduced']);
 export const VALID_CONNECTOR_STYLES = new Set(['curved', 'minimal', 'hidden']);
 export const VALID_SHADOW_LEVELS = new Set(['subtle', 'medium', 'strong']);
 export const VALID_MSG_SPACING = new Set(['compact', 'comfortable', 'relaxed']);
 export const VALID_BUBBLE_PLACEMENTS = new Set(['auto', 'left', 'right', 'top']);
+
+export const DEFAULT_CHAT_W = 396;
+export const DEFAULT_CHAT_H = 448;
+export const MIN_CHAT_W = 300;
+export const MIN_CHAT_H = 280;
 
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 

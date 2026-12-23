@@ -5,9 +5,10 @@
    ------------------------------------------------------------- */
 import { PetPreview3D } from './PetPreview3D.js';
 import {
+  DEFAULT_CHAT_H,
+  DEFAULT_CHAT_W,
   applyChatThemeVars,
   applyDashboardThemeVars,
-  resolveThemeTokens,
 } from '../core/themes.js';
 
 (() => {
@@ -36,19 +37,10 @@ import {
     'wingAnimation',
     'animSpeed',
     'chatTheme',
-    'chatAccentOverride',
-    'bubbleSize',
-    'bubbleWidth',
-    'chatMaxHeight',
-    'bubbleFontSize',
-    'bubbleOpacity',
-    'bubblePlacement',
-    'chatRadius',
-    'chatShadow',
-    'chatConnector',
-    'chatSpacing',
-    'chatTransitions',
-    'chatReduceMotion',
+    'chatSizeMode',
+    'chatMotion',
+    'chatCustomWidth',
+    'chatCustomHeight',
   ];
 
   const state = {
@@ -72,19 +64,10 @@ import {
       explanationTone: 'beginner',
       imageDetail: 'auto',
       chatTheme: 'auto',
-      chatAccentOverride: '',
-      bubbleSize: 'adaptive',
-      bubbleWidth: 368,
-      chatMaxHeight: 480,
-      bubbleFontSize: 13,
-      bubbleOpacity: 0.95,
-      bubblePlacement: 'auto',
-      chatRadius: 14,
-      chatShadow: 'medium',
-      chatConnector: 'curved',
-      chatSpacing: 'comfortable',
-      chatTransitions: true,
-      chatReduceMotion: false,
+      chatSizeMode: 'compact',
+      chatMotion: 'normal',
+      chatCustomWidth: DEFAULT_CHAT_W,
+      chatCustomHeight: DEFAULT_CHAT_H,
     },
     savedAppearance: null,
     dirtyAppearance: false,
@@ -358,20 +341,19 @@ import {
     const body = document.getElementById('bpBody');
     if (!bp) return;
 
-    applyChatThemeVars(bp, s);
-    const bw = Math.min(460, Math.max(280, Number(s.bubbleWidth) || 368));
-    const bf = Math.min(16, Math.max(11, Number(s.bubbleFontSize) || 13));
-    const place = s.bubblePlacement || 'auto';
-    const sizeMode = ['compact', 'adaptive', 'expanded'].includes(s.bubbleSize) ? s.bubbleSize : 'adaptive';
-    const connector = ['curved', 'minimal', 'hidden'].includes(s.chatConnector) ? s.chatConnector : 'curved';
+    applyChatThemeVars(bp, {
+      ...s,
+      chatAccentOverride: '',
+      bubbleOpacity: 0.95,
+      chatRadius: 14,
+      chatShadow: 'medium',
+      chatSpacing: 'comfortable',
+    });
 
-    bp.style.width = `${bw}px`;
-    bp.style.fontSize = `${bf}px`;
-    bp.classList.remove('is-compact', 'is-adaptive', 'is-expanded');
-    bp.classList.add(`is-${sizeMode}`);
-    bp.classList.toggle('no-transitions', s.chatTransitions === false || Boolean(s.chatReduceMotion));
-    bp.dataset.connector = connector;
-    bp.dataset.tail = place === 'right' ? 'left' : place === 'left' ? 'right' : 'bottom';
+    const isFree = s.chatSizeMode === 'free';
+    bp.dataset.sizeMode = isFree ? 'free' : 'compact';
+    bp.classList.toggle('no-transitions', s.chatMotion === 'reduced');
+    bp.style.width = `${DEFAULT_CHAT_W}px`;
     if (lbl) lbl.textContent = s.mob === 'axolotl' ? 'Axolotl' : 'Bee';
 
     const ap = state.scanConfig?.activeProvider || s.activeProvider || 'ollama';
@@ -423,7 +405,7 @@ import {
     const skey = sizeKeyFromPx(px);
 
     // Sync Dashboard theme smoothly to active companion / manual override.
-    const activeTheme = applyDashboardThemeVars(document.documentElement, s);
+    applyDashboardThemeVars(document.documentElement, { ...s, chatAccentOverride: '' });
 
     document.getElementById('miniMobIcon').innerHTML = miniMobGlyph(mob);
     document.getElementById('miniMobName').textContent = `${cap(mob)} · ${cap(skey)}`;
@@ -449,56 +431,8 @@ import {
     syncSliderFill(asSlider);
 
     setSegmentedActive('chatThemeSeg', 'themePref', s.chatTheme || 'auto');
-    const accentPicker = document.getElementById('chatAccentPicker');
-    const accentVal = document.getElementById('chatAccentVal');
-    const hasCustomAccent = typeof s.chatAccentOverride === 'string' && /^#[0-9a-fA-F]{6}$/.test(s.chatAccentOverride);
-    if (accentPicker) accentPicker.value = hasCustomAccent ? s.chatAccentOverride : activeTheme.accent;
-    if (accentVal) accentVal.textContent = hasCustomAccent ? s.chatAccentOverride : 'Theme';
-
-    const sizeMode = ['compact', 'adaptive', 'expanded'].includes(s.bubbleSize) ? s.bubbleSize : 'adaptive';
-    setSegmentedActive('bubbleDensitySeg', 'density', sizeMode);
-    setSegmentedActive('bubblePlacementSeg', 'place', s.bubblePlacement || 'auto');
-    setSegmentedActive('chatShadowSeg', 'shadow', s.chatShadow || 'medium');
-    setSegmentedActive('chatConnectorSeg', 'connector', s.chatConnector || 'curved');
-    setSegmentedActive('chatSpacingSeg', 'spacing', s.chatSpacing || 'comfortable');
-
-    const bw = Math.min(460, Math.max(280, Number(s.bubbleWidth) || 368));
-    const bwSlider = document.getElementById('bubbleWidthSlider');
-    bwSlider.value = bw;
-    document.getElementById('bubbleWidthVal').textContent = `${bw} px`;
-    syncSliderFill(bwSlider);
-    setSegmentedActive('widthPresetSeg', 'width', bw);
-
-    const mh = Math.min(720, Math.max(300, Number(s.chatMaxHeight) || 480));
-    const mhSlider = document.getElementById('chatMaxHeightSlider');
-    if (mhSlider) {
-      mhSlider.value = mh;
-      document.getElementById('chatMaxHeightVal').textContent = `${mh} px`;
-      syncSliderFill(mhSlider);
-    }
-
-    const bf = Math.min(16, Math.max(11, Number(s.bubbleFontSize) || 13));
-    const bfSlider = document.getElementById('bubbleFontSlider');
-    bfSlider.value = bf;
-    document.getElementById('bubbleFontVal').textContent = `${bf} px`;
-    syncSliderFill(bfSlider);
-
-    const bo = Math.min(1, Math.max(0.72, Number(s.bubbleOpacity) ?? 0.95));
-    const boSlider = document.getElementById('bubbleOpacitySlider');
-    boSlider.value = bo;
-    document.getElementById('bubbleOpacityVal').textContent = `${Math.round(bo * 100)}%`;
-    syncSliderFill(boSlider);
-
-    const br = Math.min(22, Math.max(8, Number(s.chatRadius) || 14));
-    const brSlider = document.getElementById('chatRadiusSlider');
-    if (brSlider) {
-      brSlider.value = br;
-      document.getElementById('chatRadiusVal').textContent = `${br} px`;
-      syncSliderFill(brSlider);
-    }
-
-    setToggleState('togChatTransitions', s.chatTransitions !== false);
-    setToggleState('togChatReduceMotion', Boolean(s.chatReduceMotion));
+    setSegmentedActive('chatSizeModeSeg', 'sizeMode', s.chatSizeMode === 'free' ? 'free' : 'compact');
+    setSegmentedActive('chatMotionSeg', 'motion', s.chatMotion === 'reduced' ? 'reduced' : 'normal');
 
     // Movement controls
     setToggleState('togAutoWalk', s.autoWalk !== false);
@@ -996,116 +930,27 @@ import {
       renderOverviewAndAppearance();
     });
   });
-  const accentPicker = document.getElementById('chatAccentPicker');
-  if (accentPicker) {
-    accentPicker.addEventListener('input', () => {
-      state.settings.chatAccentOverride = accentPicker.value;
+  document.querySelectorAll('#chatSizeModeSeg .seg-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.settings.chatSizeMode = btn.dataset.sizeMode;
       renderOverviewAndAppearance();
+    });
+  });
+  const btnResetChatSize = document.getElementById('btnResetChatSize');
+  if (btnResetChatSize) {
+    btnResetChatSize.addEventListener('click', () => {
+      state.settings.chatCustomWidth = DEFAULT_CHAT_W;
+      state.settings.chatCustomHeight = DEFAULT_CHAT_H;
+      renderOverviewAndAppearance();
+      showToast('Chat size reset', `Returned to ${DEFAULT_CHAT_W}×${DEFAULT_CHAT_H} px.`, 'ok');
     });
   }
-  const btnResetAccent = document.getElementById('btnResetAccent');
-  if (btnResetAccent) {
-    btnResetAccent.addEventListener('click', () => {
-      state.settings.chatAccentOverride = '';
-      renderOverviewAndAppearance();
-    });
-  }
-  document.querySelectorAll('#bubbleDensitySeg .seg-btn').forEach((btn) => {
+  document.querySelectorAll('#chatMotionSeg .seg-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
-      state.settings.bubbleSize = btn.dataset.density;
+      state.settings.chatMotion = btn.dataset.motion;
       renderOverviewAndAppearance();
     });
   });
-  document.querySelectorAll('#widthPresetSeg .seg-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      state.settings.bubbleWidth = Number(btn.dataset.width) || 368;
-      renderOverviewAndAppearance();
-    });
-  });
-  document.querySelectorAll('#chatShadowSeg .seg-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      state.settings.chatShadow = btn.dataset.shadow;
-      renderOverviewAndAppearance();
-    });
-  });
-  document.querySelectorAll('#chatConnectorSeg .seg-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      state.settings.chatConnector = btn.dataset.connector;
-      renderOverviewAndAppearance();
-    });
-  });
-  document.querySelectorAll('#chatSpacingSeg .seg-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      state.settings.chatSpacing = btn.dataset.spacing;
-      renderOverviewAndAppearance();
-    });
-  });
-  document.querySelectorAll('#bubblePlacementSeg .seg-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      state.settings.bubblePlacement = btn.dataset.place;
-      renderOverviewAndAppearance();
-    });
-  });
-
-  const bwSlider = document.getElementById('bubbleWidthSlider');
-  bwSlider.addEventListener('input', () => {
-    state.settings.bubbleWidth = Number(bwSlider.value);
-    document.getElementById('bubbleWidthVal').textContent = `${state.settings.bubbleWidth} px`;
-    syncSliderFill(bwSlider);
-    setSegmentedActive('widthPresetSeg', 'width', state.settings.bubbleWidth);
-    renderBubblePreview();
-    syncDirtyUi();
-  });
-  const mhSlider = document.getElementById('chatMaxHeightSlider');
-  if (mhSlider) {
-    mhSlider.addEventListener('input', () => {
-      state.settings.chatMaxHeight = Number(mhSlider.value);
-      document.getElementById('chatMaxHeightVal').textContent = `${state.settings.chatMaxHeight} px`;
-      syncSliderFill(mhSlider);
-      renderBubblePreview();
-      syncDirtyUi();
-    });
-  }
-  const bfSlider = document.getElementById('bubbleFontSlider');
-  bfSlider.addEventListener('input', () => {
-    state.settings.bubbleFontSize = Number(bfSlider.value);
-    document.getElementById('bubbleFontVal').textContent = `${state.settings.bubbleFontSize} px`;
-    syncSliderFill(bfSlider);
-    renderBubblePreview();
-    syncDirtyUi();
-  });
-  const boSlider = document.getElementById('bubbleOpacitySlider');
-  boSlider.addEventListener('input', () => {
-    state.settings.bubbleOpacity = Number(boSlider.value);
-    document.getElementById('bubbleOpacityVal').textContent = `${Math.round(state.settings.bubbleOpacity * 100)}%`;
-    syncSliderFill(boSlider);
-    renderBubblePreview();
-    syncDirtyUi();
-  });
-  const brSlider = document.getElementById('chatRadiusSlider');
-  if (brSlider) {
-    brSlider.addEventListener('input', () => {
-      state.settings.chatRadius = Number(brSlider.value);
-      document.getElementById('chatRadiusVal').textContent = `${state.settings.chatRadius} px`;
-      syncSliderFill(brSlider);
-      renderBubblePreview();
-      syncDirtyUi();
-    });
-  }
-  const togChatTrans = document.getElementById('togChatTransitions');
-  if (togChatTrans) {
-    togChatTrans.addEventListener('click', () => {
-      state.settings.chatTransitions = !(state.settings.chatTransitions !== false);
-      renderOverviewAndAppearance();
-    });
-  }
-  const togChatRM = document.getElementById('togChatReduceMotion');
-  if (togChatRM) {
-    togChatRM.addEventListener('click', () => {
-      state.settings.chatReduceMotion = !state.settings.chatReduceMotion;
-      renderOverviewAndAppearance();
-    });
-  }
 
   document.getElementById('btnSaveAppearance').addEventListener('click', (e) => saveAppearanceChanges(e.currentTarget));
   document.getElementById('btnSaveAppearanceBar').addEventListener('click', (e) => saveAppearanceChanges(e.currentTarget));

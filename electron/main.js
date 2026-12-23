@@ -40,6 +40,8 @@ const VALID_CHAT_THEMES = new Set(['auto', 'bee', 'axolotl']);
 const VALID_CHAT_SHADOWS = new Set(['subtle', 'medium', 'strong']);
 const VALID_CHAT_CONNECTORS = new Set(['curved', 'minimal', 'hidden']);
 const VALID_CHAT_SPACINGS = new Set(['compact', 'comfortable', 'relaxed']);
+const VALID_CHAT_SIZE_MODES = new Set(['compact', 'free']);
+const VALID_CHAT_MOTIONS = new Set(['normal', 'reduced']);
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
 const settings = loadSettings();
@@ -187,6 +189,10 @@ function getScanConfig() {
     chatSpacing: settings.chatSpacing,
     chatTransitions: settings.chatTransitions !== false,
     chatReduceMotion: Boolean(settings.chatReduceMotion),
+    chatSizeMode: settings.chatSizeMode,
+    chatMotion: settings.chatMotion,
+    chatCustomWidth: settings.chatCustomWidth,
+    chatCustomHeight: settings.chatCustomHeight,
     ...getApiKeyStatus(activeProvider),
     ...getLastTestStatuses(),
     ...getUsageSummary(),
@@ -280,6 +286,10 @@ function sanitizeSettingsPatch(patch) {
   if (VALID_CHAT_SPACINGS.has(patch.chatSpacing)) safe.chatSpacing = patch.chatSpacing;
   if (typeof patch.chatTransitions === 'boolean') safe.chatTransitions = patch.chatTransitions;
   if (typeof patch.chatReduceMotion === 'boolean') safe.chatReduceMotion = patch.chatReduceMotion;
+  if (VALID_CHAT_SIZE_MODES.has(patch.chatSizeMode)) safe.chatSizeMode = patch.chatSizeMode;
+  if (VALID_CHAT_MOTIONS.has(patch.chatMotion)) safe.chatMotion = patch.chatMotion;
+  if (typeof patch.chatCustomWidth === 'number' && Number.isFinite(patch.chatCustomWidth)) safe.chatCustomWidth = Math.min(1200, Math.max(300, Math.round(patch.chatCustomWidth)));
+  if (typeof patch.chatCustomHeight === 'number' && Number.isFinite(patch.chatCustomHeight)) safe.chatCustomHeight = Math.min(900, Math.max(280, Math.round(patch.chatCustomHeight)));
   return safe;
 }
 ipcMain.on('settings:set', (_e, patch) => {
