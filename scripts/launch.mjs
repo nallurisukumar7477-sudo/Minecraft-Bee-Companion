@@ -1,4 +1,4 @@
-// Launches Electron. With --dev it also starts the Vite dev server and points Electron at it.
+﻿// Launches Electron. With --dev it also starts the Vite dev server and points Electron at it.
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 
@@ -13,7 +13,7 @@ if (dev) env.VITE_DEV_SERVER_URL = URL;
 
 let vite = null;
 if (dev) {
-  vite = spawn('npx', ['vite', '--port', String(PORT), '--strictPort'], { stdio: 'inherit', env });
+  vite = spawn(process.platform === 'win32' ? (process.env.ComSpec || 'cmd.exe') : 'npx', process.platform === 'win32' ? ['/d', '/s', '/c', 'npx.cmd vite --port ' + PORT + ' --strictPort'] : ['vite', '--port', String(PORT), '--strictPort'], { stdio: 'inherit', env });
   for (let i = 0; ; i++) {
     try {
       await fetch(URL);
@@ -36,3 +36,5 @@ electron.on('exit', (code) => {
 });
 process.on('SIGINT', stop);
 process.on('SIGTERM', stop);
+
+
