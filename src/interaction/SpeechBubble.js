@@ -9,6 +9,9 @@ import {
 const MARGIN = 12;
 const GAP = 14;
 const CODE_COLLAPSE_LINES = 12;
+const HISTORY_STORAGE_KEY = 'bee_companion_chats_v1';
+const MAX_SAVED_CHATS = 40;
+const DEFAULT_REGION_PROMPT = 'Analyse this selected screen. Explain what is visible, identify relevant details, and mention any issues that need attention.';
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -163,13 +166,30 @@ function renderMarkdownInto(container, markdownText) {
   }
 }
 
+function loadSavedChats() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(HISTORY_STORAGE_KEY) || '[]');
+    return Array.isArray(raw) ? raw.filter((c) => c && typeof c.id === 'string' && Array.isArray(c.messages)) : [];
+  } catch {
+    return [];
+  }
+}
+
+function persistSavedChats(chats) {
+  try {
+    localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(chats.slice(0, MAX_SAVED_CHATS)));
+  } catch {
+    // Ignore storage quota errors gracefully.
+  }
+}
+
 /**
- * Smoked Glass floating companion chat panel (Upgrade 2.2).
+ * Smoked Glass floating companion chat panel (Upgrade 2.2 + Personal AI Experience).
  * Default compact size 350 × 380 px — never auto-grows on long replies or code.
- * Includes a subtle attached curved speech-bubble pointer, interactive header model
- * selector, request-lifecycle border glow, Free resize toggle with corner handle,
- * Reset Size, Show More/Less for long code, automatic Bee/Axolotl theming, and
- * non-activating Electron window focus handling so background media never pauses.
+ * Includes attached curved pointer, interactive header model selector with vision badges,
+ * request-lifecycle border glow, first-launch welcome personalization, region-select
+ * Screen Scan with preview before sending, clipboard paste/drag-drop/upload image
+ * attachments, non-vision warning banner, and local text-only conversation history.
  */
 export class SpeechBubble {
   constructor({ scanHost, mobHost, settings = {}, onOpenChange = null, parent = document.body }) {
@@ -180,7 +200,10 @@ export class SpeechBubble {
     this.isOpen = false;
     this.busy = false;
     this.menuOpen = false;
+    this.plusMenuOpen = false;
     this.modelMenuOpen = false;
+    this.historyOpen = false;
+    this.welcomeOpen = false;
     this.modelLoading = false;
     this.modelCatalog = [];
     this.modelStatusNote = '';
@@ -189,6 +212,7 @@ export class SpeechBubble {
     this.glowResetTimer = null;
     this.analysisMode = 'fast';
     this.hasCapture = false;
+    this.pendingAttachment = null; // { dataUrl, label, width, height, needsSend: true }
     this.pendingRequest = null;
     this.lastUserPrompt = '';
     this.streamingMsgIndex = -1;
@@ -196,6 +220,10 @@ export class SpeechBubble {
     this.by = 0;
     this.positioned = false;
     this.messages = [];
+    this.savedChats = loadSavedChats();
+    this.activeChatId = null;
+    this.historySearch = '';
+    this.greetingCount = 0;
     this.unsubStage = null;
     this.unsubChunk = null;
     this.composerFocused = false;
@@ -242,6 +270,9 @@ export class SpeechBubble {
             <div class="bee-bubble__menu-wrap">
               <button type="button" class="bee-bubble__icon-btn bee-bubble__more" title="More options" aria-label="More options" aria-expanded="false">⋯</button>
               <div class="bee-bubble__menu hidden" role="menu">
+                <button type="button" class="bee-bubble__menu-item bee-bubble__menu-history" role="menuitem">
+                  <span>Chat history</span>
+                </button>
                 <button type="button" class="bee-bubble__menu-item bee-bubble__menu-mode" role="menuitem">
                   <span>Analysis mode</span>
                   <span class="bee-bubble__menu-pill">Fast</span>
@@ -280,8 +311,31 @@ export class SpeechBubble {
           <div class="bee-bubble__error hidden"></div>
           <div class="bee-bubble__content"></div>
         </div>
+        <div class="bee-bubble__vision-warn hidden">
+          <span class="bee-bubble__vision-warn-text">Selected model does not support images.</span>
+          <button type="button" class="bee-bubble__mini-btn bee-bubble__vision-switch">Switch model</button>
+        </div>
+        <div class="bee-bubble__attach-strip hidden">
+          <img class="bee-bubble__attach-thumb" alt="Attached image preview" />
+          <div class="bee-bubble__attach-meta">
+            <span class="bee-bubble__attach-title">Screen region</span>
+            <span class="bee-bubble__attach-sub">Preview ready · send to analyze</span>
+          </div>
+          <button type="button" class="bee-bubble__attach-rm" title="Remove attachment" aria-label="Remove attachment">✕</button>
+        </div>
         <form class="bee-bubble__ask">
-          <button type="button" class="bee-bubble__scan-btn" title="Scan current screen into this chat" aria-label="Scan screen">↻</button>
+          <div class="bee-bubble__plus-wrap">
+            <button type="button" class="bee-bubble__scan-btn bee-bubble__plus-btn" title="Attach screen or image" aria-label="Attach screen or image" aria-expanded="false">＋</button>
+            <div class="bee-bubble__plus-menu hidden" role="menu">
+              <button type="button" class="bee-bubble__menu-item bee-bubble__act-scan" role="menuitem">
+                <span>Screen Scan (region)</span>
+              </button>
+              <button type="button" class="bee-bubble__menu-item bee-bubble__act-upload" role="menuitem">
+                <span>Upload image</span>
+              </button>
+            </div>
+          </div>
+          <input type="file" class="bee-bubble__file-input hidden" accept="image/png,image/jpeg,image/webp,image/gif" />
           <div class="bee-bubble__input-wrap">
             <textarea class="bee-bubble__input" rows="1" placeholder="Click to type… (Shift+Enter for newline)" autocomplete="off"></textarea>
           </div>
@@ -292,6 +346,22 @@ export class SpeechBubble {
           <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" aria-hidden="true">
             <path d="M9 3.5L3.5 9M9 7L7 9"/>
           </svg>
+        </div>
+        <div class="bee-bubble__history hidden" role="region" aria-label="Chat history">
+          <div class="bee-bubble__history-head">
+            <input type="text" class="bee-bubble__history-search" placeholder="Search conversations..." aria-label="Search conversations" />
+            <button type="button" class="bee-bubble__mini-btn bee-bubble__history-close">Done</button>
+          </div>
+          <div class="bee-bubble__history-list"></div>
+        </div>
+        <div class="bee-bubble__welcome hidden" role="dialog" aria-label="Welcome to Bee Companion">
+          <h3>Welcome to Bee Companion</h3>
+          <p>What should I call you? Your name stays local on this device and is optional.</p>
+          <input type="text" class="bee-bubble__welcome-input" maxlength="40" placeholder="Enter your name (optional)" autocomplete="off" />
+          <div class="bee-bubble__welcome-actions">
+            <button type="button" class="bee-bubble__mini-btn bee-bubble__welcome-skip">Skip</button>
+            <button type="button" class="bee-bubble__mini-btn bee-bubble__mini-btn--primary bee-bubble__welcome-continue">Continue</button>
+          </div>
         </div>
       </div>
     `;
@@ -309,6 +379,7 @@ export class SpeechBubble {
     this.newBtn = this.el.querySelector('.bee-bubble__new');
     this.moreBtn = this.el.querySelector('.bee-bubble__more');
     this.menuEl = this.el.querySelector('.bee-bubble__menu');
+    this.menuHistoryBtn = this.el.querySelector('.bee-bubble__menu-history');
     this.menuModeBtn = this.el.querySelector('.bee-bubble__menu-mode');
     this.menuModePill = this.el.querySelector('.bee-bubble__menu-pill');
     this.resetSizeMenuBtn = this.el.querySelector('.bee-bubble__reset-size');
@@ -325,13 +396,33 @@ export class SpeechBubble {
     this.consentCancelBtn = this.el.querySelector('.bee-bubble__consent-cancel');
     this.errorEl = this.el.querySelector('.bee-bubble__error');
     this.contentEl = this.el.querySelector('.bee-bubble__content');
+    this.visionWarnEl = this.el.querySelector('.bee-bubble__vision-warn');
+    this.visionWarnTextEl = this.el.querySelector('.bee-bubble__vision-warn-text');
+    this.visionSwitchBtn = this.el.querySelector('.bee-bubble__vision-switch');
+    this.attachStripEl = this.el.querySelector('.bee-bubble__attach-strip');
+    this.attachThumbEl = this.el.querySelector('.bee-bubble__attach-thumb');
+    this.attachTitleEl = this.el.querySelector('.bee-bubble__attach-title');
+    this.attachSubEl = this.el.querySelector('.bee-bubble__attach-sub');
+    this.attachRmBtn = this.el.querySelector('.bee-bubble__attach-rm');
     this.formEl = this.el.querySelector('.bee-bubble__ask');
+    this.plusBtn = this.el.querySelector('.bee-bubble__plus-btn');
+    this.plusMenuEl = this.el.querySelector('.bee-bubble__plus-menu');
+    this.actScanBtn = this.el.querySelector('.bee-bubble__act-scan');
+    this.actUploadBtn = this.el.querySelector('.bee-bubble__act-upload');
+    this.fileInputEl = this.el.querySelector('.bee-bubble__file-input');
     this.inputEl = this.el.querySelector('.bee-bubble__input');
-    this.scanBtn = this.el.querySelector('.bee-bubble__scan-btn');
     this.stopBtn = this.el.querySelector('.bee-bubble__stop');
     this.sendBtn = this.el.querySelector('.bee-bubble__send');
     this.resizeHandle = this.el.querySelector('.bee-bubble__resize-handle');
     this.bodyEl = this.el.querySelector('.bee-bubble__body');
+    this.historyEl = this.el.querySelector('.bee-bubble__history');
+    this.historySearchEl = this.el.querySelector('.bee-bubble__history-search');
+    this.historyListEl = this.el.querySelector('.bee-bubble__history-list');
+    this.historyCloseBtn = this.el.querySelector('.bee-bubble__history-close');
+    this.welcomeEl = this.el.querySelector('.bee-bubble__welcome');
+    this.welcomeInputEl = this.el.querySelector('.bee-bubble__welcome-input');
+    this.welcomeSkipBtn = this.el.querySelector('.bee-bubble__welcome-skip');
+    this.welcomeContinueBtn = this.el.querySelector('.bee-bubble__welcome-continue');
 
     const toggleAnalysisMode = () => {
       this.analysisMode = this.analysisMode === 'fast' ? 'detailed' : 'fast';
@@ -344,12 +435,26 @@ export class SpeechBubble {
     this.modelBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       this.#setMenuOpen(false);
+      this.#setPlusMenuOpen(false);
       this.#setModelMenuOpen(!this.modelMenuOpen);
+    });
+    this.visionSwitchBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.#setModelMenuOpen(true);
     });
     this.modeToggleBtn.addEventListener('click', toggleAnalysisMode);
     this.menuModeBtn.addEventListener('click', () => {
       toggleAnalysisMode();
       this.#setMenuOpen(false);
+    });
+    this.menuHistoryBtn.addEventListener('click', () => {
+      this.#setMenuOpen(false);
+      this.#setHistoryOpen(true);
+    });
+    this.historyCloseBtn.addEventListener('click', () => this.#setHistoryOpen(false));
+    this.historySearchEl.addEventListener('input', () => {
+      this.historySearch = this.historySearchEl.value.trim().toLowerCase();
+      this.#renderHistoryList();
     });
     this.freeBtn.addEventListener('click', () => this.toggleFreeResize());
     this.resetSizeMenuBtn.addEventListener('click', () => {
@@ -360,11 +465,14 @@ export class SpeechBubble {
     this.moreBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       this.#setModelMenuOpen(false);
+      this.#setPlusMenuOpen(false);
       this.#setMenuOpen(!this.menuOpen);
     });
     this.newBtn.addEventListener('click', () => {
       this.#setMenuOpen(false);
       this.#setModelMenuOpen(false);
+      this.#setPlusMenuOpen(false);
+      this.#setHistoryOpen(false);
       this.newChat();
     });
     this.clearBtn.addEventListener('click', () => {
@@ -372,7 +480,27 @@ export class SpeechBubble {
       this.#setModelMenuOpen(false);
       this.clearConversation();
     });
-    this.scanBtn.addEventListener('click', () => this.scanScreenInChat());
+    this.plusBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (this.busy) return;
+      this.#setMenuOpen(false);
+      this.#setModelMenuOpen(false);
+      this.#setPlusMenuOpen(!this.plusMenuOpen);
+    });
+    this.actScanBtn.addEventListener('click', () => {
+      this.#setPlusMenuOpen(false);
+      this.scanScreenInChat();
+    });
+    this.actUploadBtn.addEventListener('click', () => {
+      this.#setPlusMenuOpen(false);
+      this.fileInputEl.value = '';
+      this.fileInputEl.click();
+    });
+    this.fileInputEl.addEventListener('change', () => {
+      const file = this.fileInputEl.files?.[0];
+      if (file) this.#handleImageFile(file);
+    });
+    this.attachRmBtn.addEventListener('click', () => this.#clearPendingAttachment(true));
     this.closeBtn.addEventListener('click', () => this.close());
     this.cancelBtn.addEventListener('click', () => this.cancel());
     this.stopBtn.addEventListener('click', () => this.cancel());
@@ -387,11 +515,27 @@ export class SpeechBubble {
       this.#submitInput();
     });
 
+    // Welcome onboarding actions
+    this.welcomeSkipBtn.addEventListener('click', () => this.#completeOnboarding(''));
+    this.welcomeContinueBtn.addEventListener('click', () => this.#completeOnboarding(this.welcomeInputEl.value));
+    this.welcomeInputEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        this.#completeOnboarding(this.welcomeInputEl.value);
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        this.#completeOnboarding('');
+      }
+    });
+
     // Keep pointer events inside the panel from reaching the canvas/pet beneath,
     // WITHOUT stealing foreground OS focus from YouTube/music apps on general clicks.
     this.el.addEventListener('pointerdown', (e) => {
       if (this.menuOpen && !e.target.closest('.bee-bubble__menu-wrap')) {
         this.#setMenuOpen(false);
+      }
+      if (this.plusMenuOpen && !e.target.closest('.bee-bubble__plus-wrap')) {
+        this.#setPlusMenuOpen(false);
       }
       if (this.modelMenuOpen && !e.target.closest('.bee-bubble__model-btn') && !e.target.closest('.bee-bubble__model-menu')) {
         this.#setModelMenuOpen(false);
@@ -402,50 +546,85 @@ export class SpeechBubble {
       this.el.addEventListener(evt, (e) => e.stopPropagation());
     }
 
-    // Opt-in window focusability ONLY when the user explicitly clicks into the text composer.
-    const activateComposerFocus = () => {
-      if (!this.isOpen || this.inputEl.disabled) return;
-      if (this.blurReleaseTimer) {
-        clearTimeout(this.blurReleaseTimer);
-        this.blurReleaseTimer = null;
-      }
-      this.composerFocused = true;
-      this.mobHost?.setFocusable?.(true);
-      setTimeout(() => {
-        if (this.isOpen && !this.inputEl.disabled && this.composerFocused) {
-          this.inputEl.focus();
+    // Opt-in window focusability ONLY when the user explicitly clicks into an input.
+    const bindFocusableInput = (input) => {
+      const activate = () => {
+        if (!this.isOpen || input.disabled) return;
+        if (this.blurReleaseTimer) {
+          clearTimeout(this.blurReleaseTimer);
+          this.blurReleaseTimer = null;
         }
-      }, 30);
+        this.composerFocused = true;
+        this.mobHost?.setFocusable?.(true);
+        setTimeout(() => {
+          if (this.isOpen && !input.disabled && this.composerFocused) input.focus();
+        }, 30);
+      };
+      input.addEventListener('pointerdown', activate);
+      input.addEventListener('mousedown', activate);
+      input.addEventListener('focus', () => {
+        if (this.blurReleaseTimer) {
+          clearTimeout(this.blurReleaseTimer);
+          this.blurReleaseTimer = null;
+        }
+        this.composerFocused = true;
+      });
+      input.addEventListener('blur', () => {
+        this.composerFocused = false;
+        if (this.blurReleaseTimer) clearTimeout(this.blurReleaseTimer);
+        this.blurReleaseTimer = setTimeout(() => {
+          this.blurReleaseTimer = null;
+          const active = document.activeElement;
+          if (!this.composerFocused && active !== this.inputEl && active !== this.welcomeInputEl && active !== this.historySearchEl) {
+            this.mobHost?.setFocusable?.(false);
+          }
+        }, 80);
+      });
     };
+    bindFocusableInput(this.inputEl);
+    bindFocusableInput(this.welcomeInputEl);
+    bindFocusableInput(this.historySearchEl);
 
-    this.inputEl.addEventListener('pointerdown', activateComposerFocus);
-    this.inputEl.addEventListener('mousedown', activateComposerFocus);
-    this.inputEl.addEventListener('focus', () => {
-      if (this.blurReleaseTimer) {
-        clearTimeout(this.blurReleaseTimer);
-        this.blurReleaseTimer = null;
+    // Clipboard image paste inside composer
+    this.inputEl.addEventListener('paste', (e) => {
+      const items = Array.from(e.clipboardData?.items || []);
+      const imgItem = items.find((it) => it.type && it.type.startsWith('image/'));
+      if (!imgItem) return;
+      const file = imgItem.getAsFile();
+      if (file) {
+        e.preventDefault();
+        this.#handleImageFile(file);
       }
-      this.composerFocused = true;
     });
-    this.inputEl.addEventListener('blur', () => {
-      this.composerFocused = false;
-      if (this.blurReleaseTimer) clearTimeout(this.blurReleaseTimer);
-      this.blurReleaseTimer = setTimeout(() => {
-        this.blurReleaseTimer = null;
-        if (!this.composerFocused && document.activeElement !== this.inputEl) {
-          this.mobHost?.setFocusable?.(false);
-        }
-      }, 80);
+
+    // Drag-and-drop image attachments onto bubble
+    this.el.addEventListener('dragover', (e) => {
+      if (!this.isOpen || this.busy) return;
+      if (e.dataTransfer?.types?.includes('Files')) {
+        e.preventDefault();
+        this.el.classList.add('is-dragover');
+      }
+    });
+    this.el.addEventListener('dragleave', (e) => {
+      if (!this.el.contains(e.relatedTarget)) this.el.classList.remove('is-dragover');
+    });
+    this.el.addEventListener('drop', (e) => {
+      this.el.classList.remove('is-dragover');
+      if (!this.isOpen || this.busy) return;
+      const file = Array.from(e.dataTransfer?.files || []).find((f) => f.type && f.type.startsWith('image/'));
+      if (file) {
+        e.preventDefault();
+        this.#handleImageFile(file);
+      }
     });
 
     this.inputEl.addEventListener('input', () => this.#autoResizeInput());
     this.inputEl.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
-        if (this.menuOpen) {
-          this.#setMenuOpen(false);
-          return;
-        }
+        if (this.menuOpen) { this.#setMenuOpen(false); return; }
+        if (this.plusMenuOpen) { this.#setPlusMenuOpen(false); return; }
+        if (this.historyOpen) { this.#setHistoryOpen(false); return; }
         this.inputEl.blur();
         this.close();
       } else if (e.key === 'Enter' && !e.shiftKey) {
@@ -470,6 +649,108 @@ export class SpeechBubble {
 
     this.applyAppearance(this.settings);
     parent.appendChild(this.el);
+  }
+
+  #completeOnboarding(rawName) {
+    const clean = String(rawName || '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 40);
+    const patch = { userName: clean, onboardingCompleted: true };
+    Object.assign(this.settings, patch);
+    if (this.mobHost?.saveSettings) {
+      this.mobHost.saveSettings(patch).catch(() => {});
+    } else if (this.mobHost?.setSettings) {
+      this.mobHost.setSettings(patch);
+    }
+    this.welcomeOpen = false;
+    this.welcomeEl.classList.add('hidden');
+    this.welcomeInputEl.value = '';
+    this.#showGreeting(true);
+  }
+
+  async #handleImageFile(file) {
+    if (!this.scanHost?.attachImage || !file) return;
+    try {
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('Failed to read image file.'));
+        reader.readAsDataURL(file);
+      });
+      const res = await this.scanHost.attachImage({ dataUrl });
+      if (!res || res.ok === false) {
+        this.#setError(res?.error || 'Could not attach image.');
+        return;
+      }
+      this.#setError('');
+      this.hasCapture = true;
+      this.pendingAttachment = {
+        dataUrl: res.dataUrl || dataUrl,
+        label: file.name || 'Image attachment',
+        width: res.width || 0,
+        height: res.height || 0,
+        needsSend: true,
+      };
+      this.#syncAttachmentUi();
+      this.#updateContextBadge();
+      this.#updateVisionWarning();
+    } catch (err) {
+      this.#setError(err?.message || 'Could not attach image.');
+    }
+  }
+
+  #clearPendingAttachment(clearMemory = false) {
+    this.pendingAttachment = null;
+    if (clearMemory) {
+      this.hasCapture = false;
+      this.scanHost?.clearMemory?.();
+    }
+    this.#syncAttachmentUi();
+    this.#updateContextBadge();
+    this.#updateVisionWarning();
+  }
+
+  #syncAttachmentUi() {
+    const att = this.pendingAttachment;
+    if (!att) {
+      this.attachStripEl.classList.add('hidden');
+      this.attachThumbEl.removeAttribute('src');
+      return;
+    }
+    this.attachThumbEl.src = att.dataUrl;
+    this.attachTitleEl.textContent = att.label || 'Screen region';
+    this.attachSubEl.textContent = att.width && att.height
+      ? `${att.width} × ${att.height} px · Ready to send`
+      : 'Ready to send';
+    this.attachStripEl.classList.remove('hidden');
+  }
+
+  #getActiveModelVisionStatus() {
+    const cfg = this.activeConfig;
+    const provider = cfg?.activeProvider || 'ollama';
+    const modelId = cfg?.providerConfigs?.[provider]?.model || '';
+    if (!modelId) return 'unverified';
+    for (const grp of this.modelCatalog) {
+      if (grp.providerId !== provider) continue;
+      for (const m of grp.models) {
+        const id = typeof m === 'string' ? m : (m?.id || m?.name || '');
+        if (id === modelId && m && typeof m === 'object') {
+          if (m.visionStatus) return m.visionStatus;
+          if (m.vision === true) return 'supported';
+          if (m.vision === false) return 'unsupported';
+        }
+      }
+    }
+    return 'unverified';
+  }
+
+  #updateVisionWarning() {
+    const hasImg = Boolean(this.pendingAttachment || this.hasCapture);
+    const status = this.#getActiveModelVisionStatus();
+    if (hasImg && status === 'unsupported') {
+      this.visionWarnTextEl.textContent = 'Selected model does not support images. Choose a vision-capable model.';
+      this.visionWarnEl.classList.remove('hidden');
+    } else {
+      this.visionWarnEl.classList.add('hidden');
+    }
   }
 
   #bindResizeHandle() {
@@ -503,7 +784,6 @@ export class SpeechBubble {
       this.customW = clampW(startW + (e.clientX - startX));
       this.customH = clampH(startH + (e.clientY - startY));
       this.#applyDimensions();
-      // Keep right/bottom edges inside viewport during drag.
       const maxX = Math.max(MARGIN, window.innerWidth - this.customW - MARGIN);
       const maxY = Math.max(MARGIN, window.innerHeight - this.customH - MARGIN);
       if (this.bx > maxX) this.bx = maxX;
@@ -584,6 +864,20 @@ export class SpeechBubble {
     this.moreBtn.setAttribute('aria-expanded', String(this.menuOpen));
   }
 
+  #setPlusMenuOpen(on) {
+    this.plusMenuOpen = Boolean(on);
+    this.plusMenuEl.classList.toggle('hidden', !this.plusMenuOpen);
+    this.plusBtn.setAttribute('aria-expanded', String(this.plusMenuOpen));
+  }
+
+  #setHistoryOpen(on) {
+    this.historyOpen = Boolean(on);
+    this.historyEl.classList.toggle('hidden', !this.historyOpen);
+    if (this.historyOpen) {
+      this.#renderHistoryList();
+    }
+  }
+
   #setModelMenuOpen(on) {
     this.modelMenuOpen = Boolean(on);
     this.modelMenuEl.classList.toggle('hidden', !this.modelMenuOpen);
@@ -618,12 +912,24 @@ export class SpeechBubble {
     this.inputEl.style.height = `${next}px`;
   }
 
-  #submitInput() {
-    const q = this.inputEl.value.trim();
-    if (!q || this.busy) return;
+  async #submitInput() {
+    if (this.busy) return;
+    const rawText = this.inputEl.value.trim();
+    const hasPendingAtt = Boolean(this.pendingAttachment && this.pendingAttachment.needsSend);
+    if (!rawText && !hasPendingAtt) return;
+
+    const promptText = rawText || DEFAULT_REGION_PROMPT;
     this.inputEl.value = '';
     this.#autoResizeInput();
-    this.#sendChat(q);
+
+    if (hasPendingAtt) {
+      this.pendingAttachment = null;
+      this.#syncAttachmentUi();
+      await this.#sendWithCurrentCapture(promptText);
+      return;
+    }
+
+    await this.#sendChat(promptText);
   }
 
   #companionLabel() {
@@ -668,15 +974,15 @@ export class SpeechBubble {
     }
     if (this.menuOpen) {
       const mr = this.menuEl.getBoundingClientRect();
-      if (px >= mr.left - pad && px <= mr.right + pad && py >= mr.top - pad && py <= mr.bottom + pad) {
-        return true;
-      }
+      if (px >= mr.left - pad && px <= mr.right + pad && py >= mr.top - pad && py <= mr.bottom + pad) return true;
+    }
+    if (this.plusMenuOpen) {
+      const pr = this.plusMenuEl.getBoundingClientRect();
+      if (px >= pr.left - pad && px <= pr.right + pad && py >= pr.top - pad && py <= pr.bottom + pad) return true;
     }
     if (this.modelMenuOpen) {
       const mmr = this.modelMenuEl.getBoundingClientRect();
-      if (px >= mmr.left - pad && px <= mmr.right + pad && py >= mmr.top - pad && py <= mmr.bottom + pad) {
-        return true;
-      }
+      if (px >= mmr.left - pad && px <= mmr.right + pad && py >= mmr.top - pad && py <= mmr.bottom + pad) return true;
     }
     return false;
   }
@@ -686,7 +992,149 @@ export class SpeechBubble {
     this.ctxEl.classList.toggle('has-screen', this.hasCapture);
   }
 
-  #showGreeting() {
+  #saveActiveChat() {
+    const nonGreeting = this.messages.filter((m) => !m.greeting && !m.streaming);
+    if (nonGreeting.length === 0) return;
+
+    const now = new Date().toISOString();
+    if (!this.activeChatId) {
+      this.activeChatId = `chat_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    }
+    const existingIdx = this.savedChats.findIndex((c) => c.id === this.activeChatId);
+    const firstUser = nonGreeting.find((m) => m.role === 'user');
+    const autoTitle = (firstUser?.text || 'Conversation').replace(/\s+/g, ' ').trim().slice(0, 42);
+
+    const record = {
+      id: this.activeChatId,
+      title: existingIdx >= 0 ? (this.savedChats[existingIdx].title || autoTitle) : autoTitle,
+      pinned: existingIdx >= 0 ? Boolean(this.savedChats[existingIdx].pinned) : false,
+      updatedAt: now,
+      // Strictly text-only — never store raw base64 screenshots in localStorage
+      messages: nonGreeting.map((m) => (m.role === 'user'
+        ? { role: 'user', text: String(m.text || '') }
+        : {
+            role: 'bee',
+            observation: {
+              screenType: m.observation?.screenType || 'chat',
+              reply: String(m.observation?.reply || ''),
+              errors: Array.isArray(m.observation?.errors) ? m.observation.errors : [],
+              fixes: Array.isArray(m.observation?.fixes) ? m.observation.fixes : [],
+              unclearNotes: Array.isArray(m.observation?.unclearNotes) ? m.observation.unclearNotes : [],
+              hasScreen: Boolean(m.observation?.hasScreen),
+            },
+          })),
+    };
+
+    if (existingIdx >= 0) this.savedChats.splice(existingIdx, 1);
+    this.savedChats.unshift(record);
+    persistSavedChats(this.savedChats);
+  }
+
+  #renderHistoryList() {
+    this.historyListEl.innerHTML = '';
+    const q = this.historySearch;
+    const sorted = [...this.savedChats]
+      .filter((c) => {
+        if (!q) return true;
+        if ((c.title || '').toLowerCase().includes(q)) return true;
+        return c.messages.some((m) => (m.text || m.observation?.reply || '').toLowerCase().includes(q));
+      })
+      .sort((a, b) => (Number(Boolean(b.pinned)) - Number(Boolean(a.pinned))) || String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
+
+    if (sorted.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'bee-bubble__model-empty';
+      empty.textContent = q ? 'No matching conversations.' : 'No saved chats yet.';
+      this.historyListEl.appendChild(empty);
+      return;
+    }
+
+    for (const chat of sorted) {
+      const row = document.createElement('div');
+      row.className = `bee-bubble__history-item${chat.id === this.activeChatId ? ' is-active' : ''}`;
+
+      const meta = document.createElement('div');
+      meta.className = 'bee-bubble__history-meta';
+      const title = document.createElement('div');
+      title.className = 'bee-bubble__history-title';
+      title.textContent = `${chat.pinned ? '📌 ' : ''}${chat.title || 'Conversation'}`;
+      const sub = document.createElement('div');
+      sub.className = 'bee-bubble__history-sub';
+      sub.textContent = `${chat.messages.length} msg · ${new Date(chat.updatedAt || Date.now()).toLocaleDateString()}`;
+      meta.appendChild(title);
+      meta.appendChild(sub);
+      row.appendChild(meta);
+
+      row.addEventListener('click', () => {
+        this.#saveActiveChat();
+        this.activeChatId = chat.id;
+        this.messages = chat.messages.map((m) => ({ ...m }));
+        this.lastUserPrompt = [...this.messages].reverse().find((m) => m.role === 'user')?.text || '';
+        this.hasCapture = false;
+        this.pendingAttachment = null;
+        this.scanHost?.clearMemory?.();
+        this.#syncAttachmentUi();
+        this.#updateContextBadge();
+        this.#updateVisionWarning();
+        this.#setHistoryOpen(false);
+        this.#renderMessages(true);
+      });
+
+      const pinBtn = document.createElement('button');
+      pinBtn.type = 'button';
+      pinBtn.className = 'bee-bubble__history-act';
+      pinBtn.title = chat.pinned ? 'Unpin' : 'Pin';
+      pinBtn.textContent = chat.pinned ? '★' : '☆';
+      pinBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        chat.pinned = !chat.pinned;
+        persistSavedChats(this.savedChats);
+        this.#renderHistoryList();
+      });
+
+      const renBtn = document.createElement('button');
+      renBtn.type = 'button';
+      renBtn.className = 'bee-bubble__history-act';
+      renBtn.title = 'Rename';
+      renBtn.textContent = '✎';
+      renBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const next = window.prompt('Rename conversation:', chat.title || '');
+        if (next && next.trim()) {
+          chat.title = next.trim().slice(0, 60);
+          persistSavedChats(this.savedChats);
+          this.#renderHistoryList();
+        }
+      });
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'bee-bubble__history-act';
+      delBtn.title = 'Delete';
+      delBtn.textContent = '🗑';
+      delBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.savedChats = this.savedChats.filter((c) => c.id !== chat.id);
+        if (this.activeChatId === chat.id) {
+          this.activeChatId = null;
+          this.#showGreeting();
+        }
+        persistSavedChats(this.savedChats);
+        this.#renderHistoryList();
+      });
+
+      row.appendChild(pinBtn);
+      row.appendChild(renBtn);
+      row.appendChild(delBtn);
+      this.historyListEl.appendChild(row);
+    }
+  }
+
+  #showGreeting(forceUseName = false) {
+    this.greetingCount += 1;
+    const name = String(this.settings?.userName || '').trim();
+    const useName = Boolean(name) && (forceUseName || this.greetingCount % 2 === 1);
+    const intro = useName ? `Hey ${name}!` : 'Hey!';
     this.messages = [
       {
         role: 'bee',
@@ -694,7 +1142,7 @@ export class SpeechBubble {
         greeting: true,
         observation: {
           screenType: 'chat',
-          reply: "Hey! I'm ready to chat. Click the input below to type, paste code to debug, or click **↻** anytime to scan your screen into this conversation.",
+          reply: `${intro} I'm ready to chat. Click below to type, paste an image, or click **＋** to select a screen region to analyze.`,
           errors: [],
           fixes: [],
           unclearNotes: [],
@@ -705,14 +1153,14 @@ export class SpeechBubble {
   }
 
   newChat() {
+    this.#saveActiveChat();
     this.cancel();
+    this.activeChatId = null;
     this.messages = [];
     this.lastUserPrompt = '';
     this.streamingMsgIndex = -1;
-    this.hasCapture = false;
+    this.#clearPendingAttachment(true);
     this.scanHost?.clearHistory?.();
-    this.scanHost?.clearMemory?.();
-    this.#updateContextBadge();
     this.#setError('');
     this.#showGreeting();
   }
@@ -726,7 +1174,7 @@ export class SpeechBubble {
     this.statusEl.classList.toggle('hidden', !on);
     this.statusTextEl.textContent = text;
     this.dotEl.classList.toggle('busy', on);
-    this.scanBtn.disabled = on;
+    this.plusBtn.disabled = on;
     this.clearBtn.disabled = on;
     this.newBtn.disabled = on;
     this.inputEl.disabled = on;
@@ -750,9 +1198,6 @@ export class SpeechBubble {
     this.consentEl.classList.add('hidden');
     this.pendingRequest = null;
     if (cancelled) {
-      this.hasCapture = false;
-      this.scanHost?.clearMemory?.();
-      this.#updateContextBadge();
       this.#setBusy(false);
     }
   }
@@ -784,6 +1229,7 @@ export class SpeechBubble {
     this.modelBtn.classList.toggle('is-api', isExternal);
     this.modelNameEl.textContent = shortModel;
     this.modelBtn.title = modelName ? `${label} · ${modelName} (click to switch)` : 'Select AI model';
+    this.#updateVisionWarning();
   }
 
   async #loadModelCatalog(forceRefresh = false) {
@@ -844,6 +1290,7 @@ export class SpeechBubble {
     } finally {
       this.modelLoading = false;
       this.#renderModelMenu();
+      this.#updateVisionWarning();
     }
   }
 
@@ -915,6 +1362,9 @@ export class SpeechBubble {
       for (const rawModel of grp.models) {
         const modelId = typeof rawModel === 'string' ? rawModel : (rawModel?.id || rawModel?.name || '');
         if (!modelId) continue;
+        const vStatus = typeof rawModel === 'object'
+          ? (rawModel.visionStatus || (rawModel.vision === true ? 'supported' : rawModel.vision === false ? 'unsupported' : 'unverified'))
+          : 'unverified';
         const isCurrent = activeProvider === grp.providerId && activeModel === modelId;
         const item = document.createElement('button');
         item.type = 'button';
@@ -928,12 +1378,26 @@ export class SpeechBubble {
         item.title = modelId;
         item.appendChild(lbl);
 
+        const right = document.createElement('span');
+        right.className = 'bee-bubble__model-right';
+        if (vStatus === 'supported') {
+          const vb = document.createElement('span');
+          vb.className = 'bee-bubble__vbadge bee-bubble__vbadge--yes';
+          vb.textContent = 'Vision';
+          right.appendChild(vb);
+        } else if (vStatus === 'unsupported') {
+          const vb = document.createElement('span');
+          vb.className = 'bee-bubble__vbadge bee-bubble__vbadge--no';
+          vb.textContent = 'Text';
+          right.appendChild(vb);
+        }
         if (isCurrent) {
           const chk = document.createElement('span');
           chk.className = 'bee-bubble__model-check';
           chk.textContent = '✓';
-          item.appendChild(chk);
+          right.appendChild(chk);
         }
+        item.appendChild(right);
 
         item.addEventListener('click', (e) => {
           e.stopPropagation();
@@ -973,10 +1437,29 @@ export class SpeechBubble {
     for (let i = 0; i < this.messages.length; i++) {
       const msg = this.messages[i];
       if (msg.role === 'user') {
+        const uw = document.createElement('div');
+        uw.className = 'bee-bubble__user-wrap';
         const q = document.createElement('div');
         q.className = 'bee-bubble__user';
         q.textContent = msg.text;
-        this.contentEl.appendChild(q);
+        uw.appendChild(q);
+        if (!this.busy) {
+          const editBtn = document.createElement('button');
+          editBtn.type = 'button';
+          editBtn.className = 'bee-bubble__user-edit';
+          editBtn.textContent = 'Edit';
+          editBtn.addEventListener('click', () => {
+            if (this.busy) return;
+            this.inputEl.value = msg.text;
+            this.#autoResizeInput();
+            this.messages = this.messages.slice(0, i);
+            this.#renderMessages(true);
+            this.mobHost?.setFocusable?.(true);
+            this.inputEl.focus();
+          });
+          uw.appendChild(editBtn);
+        }
+        this.contentEl.appendChild(uw);
         continue;
       }
 
@@ -1065,22 +1548,31 @@ export class SpeechBubble {
     if (!wasOpen) this.onOpenChange?.(true);
     this.el.classList.add('open');
     this.#setMenuOpen(false);
+    this.#setPlusMenuOpen(false);
+    this.#setHistoryOpen(false);
     this.#setError('');
     this.consentEl.classList.add('hidden');
-    this.hasCapture = false;
-    this.#updateContextBadge();
+    this.#clearPendingAttachment(true);
     this.labelEl.textContent = this.#companionLabel();
     this.scanHost?.clearHistory?.();
-    this.scanHost?.clearMemory?.();
 
     const cfg = await this.#getConfigSafe();
     this.#updateModeBadge(cfg);
     if (cfg) this.applyAppearance(cfg);
     this.#setBusy(false);
+
+    if (!this.settings.onboardingCompleted) {
+      this.welcomeOpen = true;
+      this.welcomeEl.classList.remove('hidden');
+      this.welcomeInputEl.value = this.settings.userName || '';
+      return;
+    }
+    this.welcomeOpen = false;
+    this.welcomeEl.classList.add('hidden');
     this.#showGreeting();
   }
 
-  /** Opens the floating panel and starts with a fresh Screen Scan & Observe turn. */
+  /** Opens the floating panel and launches the Screen Scan region selection overlay. */
   async startScan() {
     this.applyAppearance(this.settings);
     const wasOpen = this.isOpen;
@@ -1088,75 +1580,82 @@ export class SpeechBubble {
     if (!wasOpen) this.onOpenChange?.(true);
     this.el.classList.add('open');
     this.#setMenuOpen(false);
+    this.#setPlusMenuOpen(false);
+    this.#setHistoryOpen(false);
     this.#setError('');
     this.consentEl.classList.add('hidden');
-    this.messages = [];
-    this.streamingMsgIndex = -1;
-    this.lastUserPrompt = '';
-    this.contentEl.innerHTML = '';
-    this.hasCapture = false;
-    this.#updateContextBadge();
     this.labelEl.textContent = this.#companionLabel();
-
-    await this.#captureAndAnalyze({ preserveHistory: false });
+    const cfg = await this.#getConfigSafe();
+    this.#updateModeBadge(cfg);
+    if (cfg) this.applyAppearance(cfg);
+    if (this.messages.length === 0) this.#showGreeting();
+    await this.scanScreenInChat();
   }
 
-  /** Captures the current screen and attaches it to the ongoing chat WITHOUT wiping history. */
+  /** Opens the region selector overlay, shows preview thumbnail, and waits for user confirmation/prompt. */
   async scanScreenInChat() {
     if (this.busy) return;
+    if (!this.scanHost) {
+      this.#setError('Run with Electron (npm start) to use Screen Scan.');
+      return;
+    }
     if (!this.isOpen) {
       await this.startScan();
       return;
     }
     this.#setError('');
     this.consentEl.classList.add('hidden');
-    await this.#captureAndAnalyze({ preserveHistory: true });
-  }
 
-  async #captureAndAnalyze({ preserveHistory = false } = {}) {
-    if (!this.scanHost) {
-      this.#setBusy(false);
-      this.#setError('Run with Electron (npm start) to use Screen Scan & Observe.');
+    if (typeof this.scanHost.selectRegion === 'function') {
+      try {
+        const res = await this.scanHost.selectRegion();
+        if (!res || res.cancelled) return;
+        this.hasCapture = true;
+        this.pendingAttachment = {
+          dataUrl: res.dataUrl,
+          label: 'Screen region',
+          width: res.width || 0,
+          height: res.height || 0,
+          needsSend: true,
+        };
+        this.#syncAttachmentUi();
+        this.#updateContextBadge();
+        this.#updateVisionWarning();
+      } catch (err) {
+        this.#setError(err?.message || 'Could not select screen region.');
+      }
       return;
     }
 
-    const cfg = await this.#getConfigSafe();
-    this.#updateModeBadge(cfg);
-    if (cfg) this.applyAppearance(cfg);
-
-    this.#setBusy(true, 'Reading screen...');
+    // Fallback if preload lacks selectRegion
     try {
       await this.scanHost.captureToMemory();
       this.hasCapture = true;
       this.#updateContextBadge();
+      await this.#sendWithCurrentCapture(DEFAULT_REGION_PROMPT);
     } catch (err) {
-      this.#setBusy(false);
-      this.#setError(err.message || 'Could not capture the current screen.');
-      return;
+      this.#setError(err?.message || 'Could not capture the current screen.');
     }
+  }
 
-    if (!this.isOpen) {
-      this.hasCapture = false;
-      this.scanHost.clearMemory();
-      this.#updateContextBadge();
-      return;
-    }
+  async #sendWithCurrentCapture(promptText) {
+    const cfg = await this.#getConfigSafe();
+    this.#updateModeBadge(cfg);
+    if (cfg) this.applyAppearance(cfg);
 
-    const promptText = preserveHistory ? 'Analyze the updated screen I just scanned.' : '';
     const activeProvider = cfg?.activeProvider || (cfg?.scanMode === 'api' ? 'openai' : 'ollama');
     const isExternal = activeProvider !== 'ollama';
     const providerName = cfg?.providerMeta?.[activeProvider]?.label || this.#providerLabel(cfg);
     const activeModel = cfg?.providerConfigs?.[activeProvider]?.model || cfg?.apiModel || 'unconfigured model';
 
     if (isExternal) {
-      this.#setBusy(false);
       if (activeProvider !== 'custom' && !cfg.hasApiKey) {
         this.#setError(`No ${providerName} API key configured. Open Dashboard → Screen Scan & AI to add one.`);
         return;
       }
       if (cfg.requireApiConsent !== false) {
         this.pendingRequest = { prompt: promptText, attachScreen: true, regenerate: false };
-        this.consentTextEl.textContent = `Send your current screen image to external provider ${providerName} (${activeModel})? Image processing may incur provider charges. The capture stays in memory only — no file is saved.`;
+        this.consentTextEl.textContent = `Send your selected screen image to external provider ${providerName} (${activeModel})? Image processing may incur provider charges. The capture stays in memory only — no file is saved.`;
         this.consentEl.classList.remove('hidden');
         return;
       }
@@ -1187,7 +1686,7 @@ export class SpeechBubble {
     }
     this.streamingMsgIndex = -1;
     this.#renderMessages(true);
-    this.#setBusy(true, attachScreen ? 'Extracting text & analyzing...' : 'Preparing answer...');
+    this.#setBusy(true, attachScreen ? 'Analyzing selected image...' : 'Preparing answer...');
     this.#setAiState('thinking');
     this.#setError('');
     try {
@@ -1234,6 +1733,7 @@ export class SpeechBubble {
       this.streamingMsgIndex = -1;
       this.#setAiState('complete');
       this.#renderMessages(this.#isNearBottom());
+      this.#saveActiveChat();
     } catch (err) {
       this.#setBusy(false);
       this.#setAiState('error');
@@ -1256,6 +1756,7 @@ export class SpeechBubble {
 
   close() {
     if (!this.isOpen) return;
+    this.#saveActiveChat();
     if (this.blurReleaseTimer) {
       clearTimeout(this.blurReleaseTimer);
       this.blurReleaseTimer = null;
@@ -1269,19 +1770,20 @@ export class SpeechBubble {
     this.positioned = false;
     this.resizing = false;
     this.#setMenuOpen(false);
+    this.#setPlusMenuOpen(false);
+    this.#setHistoryOpen(false);
     this.#setModelMenuOpen(false);
     this.#setAiState('idle');
-    this.hasCapture = false;
-    this.el.classList.remove('open', 'is-resizing');
+    this.#clearPendingAttachment(true);
+    this.el.classList.remove('open', 'is-resizing', 'is-dragover');
     this.inputEl.blur();
     this.mobHost?.setFocusable?.(false);
     this.scanHost?.cancel?.();
-    this.scanHost?.clearMemory?.();
-    this.#updateContextBadge();
     this.#hideConsent(false);
     this.#setBusy(false);
     this.#setError('');
     this.messages = [];
+    this.activeChatId = null;
     this.streamingMsgIndex = -1;
     this.lastUserPrompt = '';
     this.contentEl.innerHTML = '';

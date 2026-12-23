@@ -74,6 +74,8 @@ import {
       chatMotion: 'normal',
       chatCustomWidth: DEFAULT_CHAT_W,
       chatCustomHeight: DEFAULT_CHAT_H,
+      userName: '',
+      onboardingCompleted: false,
     },
     savedAppearance: null,
     dirtyAppearance: false,
@@ -444,6 +446,10 @@ import {
     setSegmentedActive('chatSizeModeSeg', 'sizeMode', s.chatSizeMode === 'free' ? 'free' : 'compact');
     setSegmentedActive('chatMotionSeg', 'motion', s.chatMotion === 'reduced' ? 'reduced' : 'normal');
     setSegmentedActive('chatThinkingGlowSeg', 'glow', s.chatThinkingGlow === 'off' ? 'off' : 'subtle');
+    const nameInput = document.getElementById('prefUserNameInput');
+    if (nameInput && document.activeElement !== nameInput) {
+      nameInput.value = s.userName || '';
+    }
 
     // Movement controls
     setToggleState('togAutoWalk', s.autoWalk !== false);
@@ -979,6 +985,27 @@ import {
       state.settings.chatThinkingGlow = btn.dataset.glow;
       renderOverviewAndAppearance();
     });
+  });
+
+  const saveUserNameFn = async (val) => {
+    const clean = String(val || '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 40);
+    state.settings.userName = clean;
+    if (mobHost?.saveSettings) await mobHost.saveSettings({ userName: clean });
+    else mobHost?.setSettings?.({ userName: clean });
+    renderOverviewAndAppearance();
+    showToast('Name updated', clean ? `Saved locally as "${clean}".` : 'Preferred name cleared.', 'ok');
+  };
+  document.getElementById('btnSaveUserName')?.addEventListener('click', () => {
+    saveUserNameFn(document.getElementById('prefUserNameInput')?.value || '');
+  });
+  document.getElementById('btnClearUserName')?.addEventListener('click', () => {
+    saveUserNameFn('');
+  });
+  document.getElementById('btnResetOnboarding')?.addEventListener('click', async () => {
+    state.settings.onboardingCompleted = false;
+    if (mobHost?.saveSettings) await mobHost.saveSettings({ onboardingCompleted: false });
+    else mobHost?.setSettings?.({ onboardingCompleted: false });
+    showToast('Welcome reset', 'Open companion chat to see the welcome screen again.', 'ok');
   });
 
   document.getElementById('btnSaveAppearance').addEventListener('click', (e) => saveAppearanceChanges(e.currentTarget));

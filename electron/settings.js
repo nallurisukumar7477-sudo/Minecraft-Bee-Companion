@@ -58,6 +58,9 @@ export const DEFAULTS = {
   chatGlass: 'balanced',
   chatTextSize: 'default',
   chatThinkingGlow: 'subtle',
+  // Personalization (local only; never sent to AI providers unnecessarily)
+  userName: '',
+  onboardingCompleted: false,
 };
 
 const VALID_SCAN_MODES = new Set(['ollama', 'api']);
@@ -234,6 +237,14 @@ export function loadSettings() {
   if (!VALID_CHAT_GLASS.has(settings.chatGlass)) settings.chatGlass = DEFAULTS.chatGlass;
   if (!VALID_CHAT_TEXT_SIZES.has(settings.chatTextSize)) settings.chatTextSize = DEFAULTS.chatTextSize;
   if (!VALID_CHAT_THINKING_GLOWS.has(settings.chatThinkingGlow)) settings.chatThinkingGlow = DEFAULTS.chatThinkingGlow;
+  if (typeof settings.userName === 'string') {
+    settings.userName = settings.userName.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 40);
+  } else {
+    settings.userName = '';
+  }
+  if (typeof settings.onboardingCompleted !== 'boolean') {
+    settings.onboardingCompleted = false;
+  }
   return settings;
 }
 

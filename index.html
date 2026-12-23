@@ -1105,6 +1105,282 @@
       .bee-bubble__stop:hover {
         background: rgba(248, 113, 113, 0.3);
       }
+      /* Vision capability badges in model menu */
+      .bee-bubble__model-right {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        flex-shrink: 0;
+      }
+      .bee-bubble__vbadge {
+        font-size: 9px;
+        font-weight: 700;
+        padding: 1px 5px;
+        border-radius: 999px;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+      }
+      .bee-bubble__vbadge--yes {
+        background: rgba(52, 211, 153, 0.16);
+        color: #6ee7b7;
+      }
+      .bee-bubble__vbadge--no {
+        background: rgba(148, 163, 184, 0.14);
+        color: #94a3b8;
+      }
+      /* Non-vision warning banner */
+      .bee-bubble__vision-warn {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin: 0 10px 6px;
+        padding: 7px 9px;
+        border-radius: 8px;
+        background: rgba(251, 191, 36, 0.12);
+        border: 1px solid rgba(251, 191, 36, 0.34);
+        color: #fde68a;
+        font-size: 11px;
+        line-height: 1.35;
+        flex-shrink: 0;
+      }
+      /* Attachment preview strip above composer */
+      .bee-bubble__attach-strip {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 10px;
+        border-top: 1px solid rgba(255, 255, 255, 0.06);
+        background: rgba(14, 15, 20, 0.56);
+        flex-shrink: 0;
+      }
+      .bee-bubble__attach-thumb {
+        width: 44px;
+        height: 34px;
+        object-fit: cover;
+        border-radius: 6px;
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        flex-shrink: 0;
+      }
+      .bee-bubble__attach-meta {
+        flex: 1 1 0;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+      }
+      .bee-bubble__attach-title {
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--bee-text);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .bee-bubble__attach-sub {
+        font-size: 10px;
+        color: var(--bee-muted);
+      }
+      .bee-bubble__attach-rm {
+        width: 22px;
+        height: 22px;
+        border: 0;
+        border-radius: 6px;
+        background: rgba(255, 255, 255, 0.08);
+        color: var(--bee-text);
+        cursor: pointer;
+        flex-shrink: 0;
+        font-size: 12px;
+        line-height: 1;
+      }
+      .bee-bubble__attach-rm:hover {
+        background: rgba(248, 113, 113, 0.28);
+        color: #fecaca;
+      }
+      /* Compact + composer menu */
+      .bee-bubble__plus-wrap {
+        position: relative;
+        display: inline-flex;
+        flex-shrink: 0;
+      }
+      .bee-bubble__plus-menu {
+        position: absolute;
+        bottom: calc(100% + 7px);
+        left: 0;
+        min-width: 158px;
+        padding: 5px;
+        border-radius: 10px;
+        background: var(--bee-bg-solid);
+        border: 1px solid rgba(255, 255, 255, 0.15);
+        box-shadow: 0 12px 28px rgba(0, 0, 0, 0.58);
+        z-index: 35;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      /* Drag-and-drop highlight */
+      .bee-bubble.is-dragover .bee-bubble__shell {
+        border-color: var(--bee-accent) !important;
+        box-shadow: var(--bee-shadow), 0 0 0 2px rgba(var(--bee-accent-rgb), 0.35), 0 0 18px rgba(var(--bee-accent-rgb), 0.2) !important;
+      }
+      /* First-launch Welcome overlay inside bubble */
+      .bee-bubble__welcome {
+        position: absolute;
+        inset: 0;
+        z-index: 40;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 12px;
+        padding: 22px 20px;
+        background: var(--bee-bg-solid);
+        border-radius: var(--bee-radius);
+      }
+      .bee-bubble__welcome h3 {
+        margin: 0;
+        font-size: 16px;
+        font-weight: 700;
+        color: var(--bee-text);
+        letter-spacing: -0.01em;
+      }
+      .bee-bubble__welcome p {
+        margin: 0;
+        font-size: 12.5px;
+        color: var(--bee-muted);
+        line-height: 1.45;
+      }
+      .bee-bubble__welcome-input {
+        width: 100%;
+        height: 36px;
+        padding: 0 11px;
+        border-radius: 9px;
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        background: var(--bee-input-bg);
+        color: var(--bee-text);
+        font: inherit;
+        outline: none;
+      }
+      .bee-bubble__welcome-input:focus {
+        border-color: var(--bee-accent);
+        box-shadow: 0 0 0 2px var(--bee-accent-soft);
+      }
+      .bee-bubble__welcome-actions {
+        display: flex;
+        gap: 8px;
+        justify-content: flex-end;
+      }
+      /* Local History overlay drawer inside bubble */
+      .bee-bubble__history {
+        position: absolute;
+        inset: 38px 0 0 0;
+        z-index: 36;
+        display: flex;
+        flex-direction: column;
+        background: var(--bee-bg-solid);
+        border-top: 1px solid rgba(255, 255, 255, 0.08);
+      }
+      .bee-bubble__history-head {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 8px 10px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+      }
+      .bee-bubble__history-search {
+        flex: 1 1 0;
+        min-width: 0;
+        height: 28px;
+        padding: 0 9px;
+        border-radius: 7px;
+        border: 1px solid rgba(255, 255, 255, 0.13);
+        background: var(--bee-input-bg);
+        color: var(--bee-text);
+        font: inherit;
+        font-size: 11.5px;
+        outline: none;
+      }
+      .bee-bubble__history-search:focus {
+        border-color: var(--bee-accent);
+      }
+      .bee-bubble__history-list {
+        flex: 1 1 0;
+        overflow-y: auto;
+        padding: 6px 8px;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .bee-bubble__history-item {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 7px 8px;
+        border-radius: 8px;
+        border: 1px solid transparent;
+        background: rgba(255, 255, 255, 0.035);
+        cursor: pointer;
+        text-align: left;
+      }
+      .bee-bubble__history-item:hover {
+        background: var(--bee-surface-hover);
+      }
+      .bee-bubble__history-item.is-active {
+        background: var(--bee-accent-soft);
+        border-color: var(--bee-border);
+      }
+      .bee-bubble__history-meta {
+        flex: 1 1 0;
+        min-width: 0;
+      }
+      .bee-bubble__history-title {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--bee-text);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .bee-bubble__history-sub {
+        font-size: 10px;
+        color: var(--bee-muted);
+      }
+      .bee-bubble__history-act {
+        border: 0;
+        background: transparent;
+        color: var(--bee-muted);
+        cursor: pointer;
+        padding: 2px 4px;
+        border-radius: 5px;
+        font-size: 11px;
+        flex-shrink: 0;
+      }
+      .bee-bubble__history-act:hover {
+        background: rgba(255, 255, 255, 0.12);
+        color: var(--bee-text);
+      }
+      .bee-bubble__user-wrap {
+        align-self: flex-end;
+        max-width: 88%;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 2px;
+      }
+      .bee-bubble__user-edit {
+        border: 0;
+        background: transparent;
+        color: var(--bee-muted);
+        font-size: 10px;
+        padding: 1px 4px;
+        cursor: pointer;
+        opacity: 0;
+        transition: opacity 120ms ease;
+      }
+      .bee-bubble__user-wrap:hover .bee-bubble__user-edit,
+      .bee-bubble__user-edit:focus-visible {
+        opacity: 1;
+        color: var(--bee-accent-text);
+      }
     </style>
   </head>
   <body>

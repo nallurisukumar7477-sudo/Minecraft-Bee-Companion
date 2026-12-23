@@ -414,6 +414,19 @@
                   <button type="button" class="seg-btn" data-glow="off">Off</button>
                 </div>
               </div>
+
+              <div class="ledger-row" style="flex-direction:column;align-items:stretch;gap:8px;">
+                <div class="ledger-label">
+                  <span class="ledger-name">Preferred Name</span>
+                  <span class="ledger-help">Stored locally for occasional greetings. Never sent to external AI providers.</span>
+                </div>
+                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                  <input type="text" id="prefUserNameInput" maxlength="40" placeholder="Optional name" style="flex:1;min-width:160px;height:32px;padding:0 10px;border-radius:8px;border:1px solid var(--border-default);background:var(--bg-input,rgba(255,255,255,0.04));color:var(--text-primary,#f4f0e6);font-size:13px;" />
+                  <button type="button" class="btn" id="btnSaveUserName">Save</button>
+                  <button type="button" class="btn btn-ghost" id="btnClearUserName">Clear</button>
+                  <button type="button" class="btn btn-ghost" id="btnResetOnboarding">Show Welcome</button>
+                </div>
+              </div>
             </div>
           </div>
         </section>

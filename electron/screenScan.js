@@ -95,6 +95,20 @@ export function getUsageSummary() {
   };
 }
 
+export function setMemoryCapture({ base64, width = 0, height = 0, bytes = 0, capturedAt = '' } = {}, { resetHistory = false } = {}) {
+  const clean = typeof base64 === 'string' ? base64.replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, '') : '';
+  if (!clean) throw new Error('Invalid image data.');
+  memoryCapture = {
+    base64: clean,
+    width: Math.max(0, Math.round(Number(width) || 0)),
+    height: Math.max(0, Math.round(Number(height) || 0)),
+    bytes: Math.max(0, Math.round(Number(bytes) || Math.floor((clean.length * 3) / 4))),
+    capturedAt: capturedAt || new Date().toISOString(),
+  };
+  if (resetHistory) memoryHistory = [];
+  return getMemoryCaptureMeta();
+}
+
 export function getMemoryCaptureMeta() {
   if (!memoryCapture) return null;
   return {

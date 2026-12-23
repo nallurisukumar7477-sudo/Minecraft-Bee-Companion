@@ -24,11 +24,13 @@ import {
   getUsageSummary,
   listApiModels,
   saveApiKey,
+  setMemoryCapture,
   testApiConnection,
   testProviderConnection,
   validateApiEndpoint,
   validateLocalOllamaUrl,
 } from './screenScan.js';
+import { selectScreenRegion } from './screenSelector.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEV_URL = process.env.VITE_DEV_SERVER_URL;
@@ -199,6 +201,8 @@ function getScanConfig() {
     chatGlass: settings.chatGlass,
     chatTextSize: settings.chatTextSize,
     chatThinkingGlow: settings.chatThinkingGlow,
+    userName: settings.userName || '',
+    onboardingCompleted: Boolean(settings.onboardingCompleted),
     ...getApiKeyStatus(activeProvider),
     ...getLastTestStatuses(),
     ...getUsageSummary(),
@@ -299,6 +303,12 @@ function sanitizeSettingsPatch(patch) {
   if (VALID_CHAT_GLASS.has(patch.chatGlass)) safe.chatGlass = patch.chatGlass;
   if (VALID_CHAT_TEXT_SIZES.has(patch.chatTextSize)) safe.chatTextSize = patch.chatTextSize;
   if (VALID_CHAT_THINKING_GLOWS.has(patch.chatThinkingGlow)) safe.chatThinkingGlow = patch.chatThinkingGlow;
+  if (typeof patch.userName === 'string') {
+    safe.userName = patch.userName.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 40);
+  }
+  if (typeof patch.onboardingCompleted === 'boolean') {
+    safe.onboardingCompleted = patch.onboardingCompleted;
+  }
   return safe;
 }
 ipcMain.on('settings:set', (_e, patch) => {
@@ -511,6 +521,40 @@ ipcMain.handle('scan:api:test', (_e, params = {}) => testApiConnection({
 
 // Never hide, destroy, or resize the Bee overlay window during screen capture.
 ipcMain.handle('scan:capture-memory', async () => captureToMemory());
+
+ipcMain.handle('scan:select-region', async () => {
+  const result = await selectScreenRegion({ overlayWin: win });
+  if (!result || result.cancelled) return { cancelled: true };
+  const meta = setMemoryCapture(result, { resetHistory: false });
+  return {
+    cancelled: false,
+    dataUrl: result.dataUrl,
+    ...meta,
+  };
+});
+
+ipcMain.handle('scan:attach-image', async (_e, payload = {}) => {
+  const rawDataUrl = typeof payload.dataUrl === 'string' ? payload.dataUrl : '';
+  if (!rawDataUrl.startsWith('data:image/')) {
+    return { ok: false, error: 'Only image files (PNG, JPEG, WebP, GIF) are supported.' };
+  }
+  try {
+    const img = nativeImage.createFromDataURL(rawDataUrl);
+    if (img.isEmpty()) return { ok: false, error: 'Could not decode image.' };
+    const pngBuf = img.toPNG();
+    const base64 = pngBuf.toString('base64');
+    const size = img.getSize();
+    const meta = setMemoryCapture({
+      base64,
+      width: size.width,
+      height: size.height,
+      bytes: pngBuf.length,
+    }, { resetHistory: false });
+    return { ok: true, dataUrl: `data:image/png;base64,${base64}`, ...meta };
+  } catch (err) {
+    return { ok: false, error: err?.message || 'Failed to attach image.' };
+  }
+});
 
 ipcMain.handle('scan:analyze', async (event, payload = {}) => {
   cancelActiveScan();

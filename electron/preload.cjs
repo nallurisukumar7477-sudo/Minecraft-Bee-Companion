@@ -24,6 +24,8 @@ contextBridge.exposeInMainWorld('scanHost', {
   testApi: (params) => ipcRenderer.invoke('scan:api:test', params),
   testProvider: (params) => ipcRenderer.invoke('scan:provider:test', params),
   captureToMemory: () => ipcRenderer.invoke('scan:capture-memory'),
+  selectRegion: () => ipcRenderer.invoke('scan:select-region'),
+  attachImage: (payload) => ipcRenderer.invoke('scan:attach-image', payload),
   analyze: (payload) => ipcRenderer.invoke('scan:analyze', payload),
   onStage: (fn) => {
     const handler = (_e, data) => fn(data);

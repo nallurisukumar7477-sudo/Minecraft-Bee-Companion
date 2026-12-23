@@ -50,6 +50,8 @@ export const DEFAULTS = {
   chatGlass: 'balanced',
   chatTextSize: 'default',
   chatThinkingGlow: 'subtle',
+  userName: '',
+  onboardingCompleted: false,
 };
 
 const STORAGE_KEY = 'minecraft_mob.settings.v1';
