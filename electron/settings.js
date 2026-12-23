@@ -37,24 +37,27 @@ export const DEFAULTS = {
   wingAnimation: true,
   animSpeed: 1,
   bubbleSize: 'compact',
-  bubbleWidth: 396,
+  bubbleWidth: 350,
   bubbleFontSize: 13,
-  bubbleOpacity: 0.95,
+  bubbleOpacity: 0.86,
   bubblePlacement: 'auto',
   chatTheme: 'auto',
   chatAccentOverride: '',
-  chatMaxHeight: 448,
-  chatRadius: 14,
+  chatMaxHeight: 380,
+  chatRadius: 15,
   chatShadow: 'medium',
-  chatConnector: 'hidden',
+  chatConnector: 'curved',
   chatSpacing: 'comfortable',
   chatTransitions: true,
   chatReduceMotion: false,
-  // Upgrade 2.1: Free resize & simplified settings
+  // Upgrade 2.1 / 2.2: Free resize & Smoked Glass controls
   chatSizeMode: 'compact',
   chatMotion: 'normal',
-  chatCustomWidth: 396,
-  chatCustomHeight: 448,
+  chatCustomWidth: 350,
+  chatCustomHeight: 380,
+  chatGlass: 'balanced',
+  chatTextSize: 'default',
+  chatThinkingGlow: 'subtle',
 };
 
 const VALID_SCAN_MODES = new Set(['ollama', 'api']);
@@ -66,6 +69,9 @@ const VALID_CHAT_CONNECTORS = new Set(['curved', 'minimal', 'hidden']);
 const VALID_CHAT_SPACINGS = new Set(['compact', 'comfortable', 'relaxed']);
 const VALID_CHAT_SIZE_MODES = new Set(['compact', 'free']);
 const VALID_CHAT_MOTIONS = new Set(['normal', 'reduced']);
+const VALID_CHAT_GLASS = new Set(['frosted', 'balanced', 'solid']);
+const VALID_CHAT_TEXT_SIZES = new Set(['small', 'default', 'large']);
+const VALID_CHAT_THINKING_GLOWS = new Set(['subtle', 'off']);
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 const file = () => path.join(app.getPath('userData'), 'settings.json');
 
@@ -219,6 +225,15 @@ export function loadSettings() {
   } else {
     settings.chatCustomHeight = Math.min(900, Math.max(280, Math.round(settings.chatCustomHeight)));
   }
+  // Safe migration: only move exact legacy Upgrade 2.1 default pair (396×448) to new 350×380 default.
+  // Genuine custom user dimensions are never overwritten.
+  if (stored.chatCustomWidth === 396 && stored.chatCustomHeight === 448) {
+    settings.chatCustomWidth = DEFAULTS.chatCustomWidth;
+    settings.chatCustomHeight = DEFAULTS.chatCustomHeight;
+  }
+  if (!VALID_CHAT_GLASS.has(settings.chatGlass)) settings.chatGlass = DEFAULTS.chatGlass;
+  if (!VALID_CHAT_TEXT_SIZES.has(settings.chatTextSize)) settings.chatTextSize = DEFAULTS.chatTextSize;
+  if (!VALID_CHAT_THINKING_GLOWS.has(settings.chatThinkingGlow)) settings.chatThinkingGlow = DEFAULTS.chatThinkingGlow;
   return settings;
 }
 

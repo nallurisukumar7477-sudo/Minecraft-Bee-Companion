@@ -80,6 +80,9 @@ function syncBubbleAppearance() {
   const key = [
     settings.mob ?? '',
     settings.chatTheme ?? '',
+    settings.chatGlass ?? '',
+    settings.chatTextSize ?? '',
+    settings.chatThinkingGlow ?? '',
     settings.chatSizeMode ?? '',
     settings.chatMotion ?? '',
     settings.chatCustomWidth ?? '',

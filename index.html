@@ -91,37 +91,62 @@
         color: #6ee7b7;
       }
 
-      /* Connector-free floating themed companion chat panel (Upgrade 2.1) */
+      /* Smoked Glass Companion HUD (Upgrade 2.2) */
       .bee-bubble,
       .bee-bubble *,
       .bee-bubble *::before,
       .bee-bubble *::after {
         box-sizing: border-box;
       }
+      @keyframes bee-glow-pulse {
+        0%, 100% {
+          border-color: rgba(var(--bee-accent-rgb), 0.34);
+          box-shadow:
+            var(--bee-shadow),
+            0 0 0 1px rgba(var(--bee-accent-rgb), 0.12),
+            0 0 14px rgba(var(--bee-accent-rgb), 0.12);
+        }
+        50% {
+          border-color: rgba(var(--bee-accent-rgb), 0.68);
+          box-shadow:
+            var(--bee-shadow),
+            0 0 0 1px rgba(var(--bee-accent-rgb), 0.28),
+            0 0 24px rgba(var(--bee-accent-rgb), 0.26);
+        }
+      }
+      @keyframes bee-stream-sheen {
+        0% { transform: translateX(-100%); }
+        100% { transform: translateX(220%); }
+      }
       .bee-bubble {
-        --bee-bg: rgba(23, 24, 29, 0.95);
-        --bee-bg-solid: rgb(23, 24, 29);
-        --bee-border: rgba(232, 184, 75, 0.34);
+        --bee-bg: rgba(20, 21, 26, 0.86);
+        --bee-bg-solid: rgb(20, 21, 26);
+        --bee-backdrop-blur: 14px;
+        --bee-inner-highlight: rgba(255, 255, 255, 0.09);
+        --bee-border: rgba(232, 184, 75, 0.32);
+        --bee-idle-border: rgba(255, 255, 255, 0.115);
+        --bee-pointer-stroke: rgba(255, 255, 255, 0.14);
         --bee-accent: #e8b84b;
         --bee-accent-hover: #f4ca64;
         --bee-accent-rgb: 232, 184, 75;
         --bee-accent-text: #fde68a;
         --bee-accent-soft: rgba(232, 184, 75, 0.14);
-        --bee-surface: rgba(255, 255, 255, 0.045);
-        --bee-surface-hover: rgba(255, 255, 255, 0.09);
-        --bee-composer-bg: rgba(15, 16, 20, 0.78);
-        --bee-input-bg: #101116;
-        --bee-code-bg: #0d0e13;
+        --bee-surface: rgba(255, 255, 255, 0.048);
+        --bee-surface-hover: rgba(255, 255, 255, 0.095);
+        --bee-composer-bg: rgba(14, 15, 20, 0.68);
+        --bee-input-bg: rgba(13, 14, 18, 0.76);
+        --bee-code-bg: rgba(11, 12, 16, 0.86);
         --bee-user-bg: rgba(232, 184, 75, 0.15);
         --bee-user-border: rgba(232, 184, 75, 0.30);
         --bee-user-text: #fef3c7;
         --bee-text: #f4f0e6;
         --bee-muted: #a39c8e;
-        --bee-radius: 14px;
-        --bee-shadow: 0 18px 46px rgba(0, 0, 0, 0.56), 0 0 0 1px rgba(255, 255, 255, 0.05) inset, 0 0 28px rgba(var(--bee-accent-rgb), 0.08);
+        --bee-radius: 15px;
+        --bee-shadow: 0 16px 40px rgba(0, 0, 0, 0.48), 0 2px 12px rgba(var(--bee-accent-rgb), 0.07), 0 1px 0 rgba(255, 255, 255, 0.07) inset;
         --bee-msg-gap: 10px;
-        --bee-w: 396px;
-        --bee-h: 448px;
+        --bee-font-size: 13px;
+        --bee-w: 350px;
+        --bee-h: 380px;
         position: fixed;
         left: 0;
         top: 0;
@@ -133,7 +158,7 @@
         display: flex;
         flex-direction: column;
         color: var(--bee-text);
-        font: 13px/1.48 -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+        font: var(--bee-font-size)/1.48 -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
         cursor: default;
         user-select: text;
         -webkit-user-select: text;
@@ -142,15 +167,15 @@
         pointer-events: none;
         will-change: transform, opacity;
         transition:
-          opacity 170ms cubic-bezier(0.22, 1, 0.36, 1),
-          visibility 0s linear 170ms;
+          opacity 160ms cubic-bezier(0.22, 1, 0.36, 1),
+          visibility 0s linear 160ms;
       }
       .bee-bubble.open {
         opacity: 1;
         visibility: visible;
         pointer-events: auto;
         transition:
-          opacity 170ms cubic-bezier(0.22, 1, 0.36, 1),
+          opacity 160ms cubic-bezier(0.22, 1, 0.36, 1),
           visibility 0s linear 0s;
       }
       .bee-bubble.is-resizing,
@@ -164,13 +189,49 @@
       .bee-bubble.no-transitions *::before,
       .bee-bubble.no-transitions *::after {
         transition: none !important;
-        animation-duration: 1ms !important;
+        animation: none !important;
       }
       @media (prefers-reduced-motion: reduce) {
         .bee-bubble,
-        .bee-bubble.open {
-          transition: none;
+        .bee-bubble.open,
+        .bee-bubble__shell,
+        .bee-bubble__shell::after {
+          transition: none !important;
+          animation: none !important;
         }
+      }
+      /* Attached subtle curved speech-bubble pointer */
+      .bee-bubble__pointer {
+        position: absolute;
+        z-index: 3;
+        width: 11px;
+        height: 24px;
+        pointer-events: none;
+        color: var(--bee-bg);
+        stroke: var(--bee-pointer-stroke);
+        transition: stroke 260ms ease, color 180ms ease;
+      }
+      .bee-bubble__pointer[data-side='hidden'] {
+        display: none;
+      }
+      .bee-bubble__pointer[data-side='left'] {
+        left: -10px;
+        transform: translateY(-50%);
+      }
+      .bee-bubble__pointer[data-side='right'] {
+        right: -10px;
+        transform: translateY(-50%) scaleX(-1);
+      }
+      .bee-bubble__pointer[data-side='bottom'] {
+        bottom: -16px;
+        transform: translateX(-50%) rotate(-90deg);
+      }
+      .bee-bubble[data-ai-state='thinking'][data-glow='subtle'] .bee-bubble__pointer,
+      .bee-bubble[data-ai-state='streaming'][data-glow='subtle'] .bee-bubble__pointer {
+        stroke: rgba(var(--bee-accent-rgb), 0.52);
+      }
+      .bee-bubble[data-ai-state='error'] .bee-bubble__pointer {
+        stroke: rgba(248, 113, 113, 0.45);
       }
       .bee-bubble__shell {
         position: relative;
@@ -184,9 +245,43 @@
         overflow: hidden;
         border-radius: var(--bee-radius);
         background: var(--bee-bg);
-        border: 1px solid var(--bee-border);
-        box-shadow: var(--bee-shadow);
-        transition: background 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+        -webkit-backdrop-filter: blur(var(--bee-backdrop-blur)) saturate(1.28);
+        backdrop-filter: blur(var(--bee-backdrop-blur)) saturate(1.28);
+        border: 1px solid var(--bee-idle-border);
+        box-shadow: var(--bee-shadow), inset 0 1px 0 var(--bee-inner-highlight);
+        transition: background 180ms ease, border-color 320ms ease, box-shadow 360ms ease;
+      }
+      /* Moving top highlight shimmer while AI is streaming */
+      .bee-bubble__shell::after {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 42%;
+        height: 1.5px;
+        pointer-events: none;
+        opacity: 0;
+        background: linear-gradient(90deg, transparent, rgba(var(--bee-accent-rgb), 0.75), transparent);
+        z-index: 12;
+      }
+      /* Request lifecycle border glow states */
+      .bee-bubble[data-ai-state='thinking'][data-glow='subtle']:not(.no-transitions) .bee-bubble__shell {
+        animation: bee-glow-pulse 2.2s ease-in-out infinite;
+      }
+      .bee-bubble[data-ai-state='streaming'][data-glow='subtle']:not(.no-transitions) .bee-bubble__shell {
+        animation: bee-glow-pulse 1.75s ease-in-out infinite;
+      }
+      .bee-bubble[data-ai-state='streaming'][data-glow='subtle']:not(.no-transitions) .bee-bubble__shell::after {
+        opacity: 1;
+        animation: bee-stream-sheen 1.9s linear infinite;
+      }
+      .bee-bubble[data-ai-state='complete'][data-glow='subtle'] .bee-bubble__shell {
+        border-color: rgba(var(--bee-accent-rgb), 0.28);
+        box-shadow: var(--bee-shadow), 0 0 10px rgba(var(--bee-accent-rgb), 0.1), inset 0 1px 0 var(--bee-inner-highlight);
+      }
+      .bee-bubble[data-ai-state='error'] .bee-bubble__shell {
+        border-color: rgba(248, 113, 113, 0.45);
+        box-shadow: var(--bee-shadow), inset 0 1px 0 rgba(248, 113, 113, 0.14);
       }
       /* Subtle Free-Resize Corner Handle (only visible in Free mode) */
       .bee-bubble__resize-handle {
@@ -215,19 +310,19 @@
         background: var(--bee-accent-soft);
       }
       .bee-bubble__free-btn {
-        height: 24px;
-        padding: 0 7px;
-        border: 1px solid rgba(255, 255, 255, 0.12);
-        border-radius: 7px;
+        height: 22px;
+        padding: 0 6px;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 6px;
         background: transparent;
         color: #cbd5e1;
-        font-size: 10.5px;
+        font-size: 10px;
         font-weight: 600;
         line-height: 1;
         cursor: pointer;
         display: inline-flex;
         align-items: center;
-        gap: 4px;
+        gap: 3px;
         flex-shrink: 0;
         transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
       }
@@ -246,13 +341,14 @@
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 8px;
-        min-height: 40px;
-        padding: 7px 10px;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.07);
-        background: rgba(255, 255, 255, 0.02);
+        gap: 6px;
+        min-height: 38px;
+        padding: 6px 8px 6px 10px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.065);
+        background: rgba(255, 255, 255, 0.025);
         flex-shrink: 0;
         min-width: 0;
+        z-index: 18;
       }
       .bee-bubble__title {
         display: flex;
@@ -270,8 +366,8 @@
         letter-spacing: -0.01em;
       }
       .bee-bubble__dot {
-        width: 8px;
-        height: 8px;
+        width: 7px;
+        height: 7px;
         border-radius: 50%;
         background: #34d399;
         flex-shrink: 0;
@@ -283,31 +379,156 @@
       .bee-bubble__dot.error {
         background: #f87171;
       }
-      .bee-bubble__mode {
+      /* Compact interactive model selector trigger in header */
+      .bee-bubble__model-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        flex: 0 1 auto;
+        min-width: 0;
+        max-width: 100%;
+        height: 22px;
+        padding: 0 6px;
+        border-radius: 6px;
+        border: 1px solid rgba(255, 255, 255, 0.09);
+        background: rgba(255, 255, 255, 0.045);
+        color: var(--bee-text);
+        font: inherit;
+        font-size: 10.5px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: background 120ms ease, border-color 120ms ease;
+      }
+      .bee-bubble__model-btn:hover {
+        background: var(--bee-surface-hover);
+        border-color: rgba(255, 255, 255, 0.16);
+      }
+      .bee-bubble__model-btn[aria-expanded='true'] {
+        background: var(--bee-accent-soft);
+        border-color: var(--bee-accent);
+      }
+      .bee-bubble__model-provider {
         flex: 0 0 auto;
         font-size: 9.5px;
         font-weight: 700;
-        line-height: 1.2;
-        padding: 2px 6px;
-        border-radius: 999px;
-        background: rgba(52, 211, 153, 0.14);
         color: #6ee7b7;
-        border: 1px solid rgba(52, 211, 153, 0.24);
       }
-      .bee-bubble__mode.api {
-        background: var(--bee-accent-soft);
+      .bee-bubble__model-btn.is-api .bee-bubble__model-provider {
         color: var(--bee-accent-text);
-        border-color: var(--bee-border);
       }
-      .bee-bubble__model {
+      .bee-bubble__model-sep {
+        flex: 0 0 auto;
+        opacity: 0.4;
+      }
+      .bee-bubble__model-name {
         flex: 1 1 auto;
         min-width: 0;
-        font-size: 10.5px;
-        font-weight: 500;
-        color: var(--bee-muted);
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
+        font-weight: 500;
+        color: #e5e7eb;
+      }
+      .bee-bubble__model-chev {
+        flex: 0 0 auto;
+        opacity: 0.65;
+        font-size: 9px;
+      }
+      .bee-bubble__model-menu {
+        position: absolute;
+        top: calc(100% + 5px);
+        left: 8px;
+        right: 8px;
+        max-height: 240px;
+        overflow-y: auto;
+        padding: 6px;
+        border-radius: 11px;
+        background: rgba(18, 19, 24, 0.96);
+        -webkit-backdrop-filter: blur(18px);
+        backdrop-filter: blur(18px);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        box-shadow: 0 14px 34px rgba(0, 0, 0, 0.62);
+        z-index: 30;
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        scrollbar-width: thin;
+        scrollbar-color: rgba(var(--bee-accent-rgb), 0.25) transparent;
+      }
+      .bee-bubble__model-menu-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 2px 6px 5px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+        font-size: 10px;
+        font-weight: 600;
+        color: var(--bee-muted);
+      }
+      .bee-bubble__model-refresh {
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 5px;
+        background: rgba(255, 255, 255, 0.05);
+        color: var(--bee-text);
+        font-size: 10px;
+        font-weight: 600;
+        padding: 2px 7px;
+        cursor: pointer;
+      }
+      .bee-bubble__model-refresh:hover:not(:disabled) {
+        background: var(--bee-surface-hover);
+      }
+      .bee-bubble__model-refresh:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+      .bee-bubble__model-group {
+        font-size: 9.5px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--bee-muted);
+        padding: 5px 6px 2px;
+      }
+      .bee-bubble__model-item {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 5px 7px;
+        border: 0;
+        border-radius: 7px;
+        background: transparent;
+        color: var(--bee-text);
+        font: inherit;
+        font-size: 11px;
+        text-align: left;
+        cursor: pointer;
+      }
+      .bee-bubble__model-item:hover {
+        background: var(--bee-surface-hover);
+      }
+      .bee-bubble__model-item.is-active {
+        background: var(--bee-accent-soft);
+        color: var(--bee-accent-text);
+      }
+      .bee-bubble__model-item-label {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .bee-bubble__model-check {
+        flex-shrink: 0;
+        font-size: 11px;
+        color: var(--bee-accent);
+      }
+      .bee-bubble__model-empty {
+        padding: 6px 7px;
+        font-size: 10.5px;
+        color: var(--bee-muted);
+        line-height: 1.4;
       }
       .bee-bubble__head-actions {
         display: flex;

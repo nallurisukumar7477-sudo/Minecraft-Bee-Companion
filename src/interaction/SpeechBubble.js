@@ -164,11 +164,12 @@ function renderMarkdownInto(container, markdownText) {
 }
 
 /**
- * Connector-free floating companion chat panel (Upgrade 2.1).
- * Fixed compact dimensions (396 × 448) by default — never auto-grows on long replies or code.
- * Includes a compact header Free resize toggle with bottom-right drag handle, Reset Size,
- * Show More/Less for long code blocks, automatic Bee/Axolotl theming, and non-activating
- * Electron window focus handling so background media playback is never interrupted.
+ * Smoked Glass floating companion chat panel (Upgrade 2.2).
+ * Default compact size 350 × 380 px — never auto-grows on long replies or code.
+ * Includes a subtle attached curved speech-bubble pointer, interactive header model
+ * selector, request-lifecycle border glow, Free resize toggle with corner handle,
+ * Reset Size, Show More/Less for long code, automatic Bee/Axolotl theming, and
+ * non-activating Electron window focus handling so background media never pauses.
  */
 export class SpeechBubble {
   constructor({ scanHost, mobHost, settings = {}, onOpenChange = null, parent = document.body }) {
@@ -179,6 +180,13 @@ export class SpeechBubble {
     this.isOpen = false;
     this.busy = false;
     this.menuOpen = false;
+    this.modelMenuOpen = false;
+    this.modelLoading = false;
+    this.modelCatalog = [];
+    this.modelStatusNote = '';
+    this.activeConfig = null;
+    this.aiState = 'idle';
+    this.glowResetTimer = null;
     this.analysisMode = 'fast';
     this.hasCapture = false;
     this.pendingRequest = null;
@@ -204,18 +212,28 @@ export class SpeechBubble {
     this.el.setAttribute('role', 'dialog');
     this.el.setAttribute('aria-label', 'Companion Chat');
     this.el.dataset.sizeMode = 'compact';
+    this.el.dataset.aiState = 'idle';
+    this.el.dataset.glow = 'subtle';
     this.el.innerHTML = `
+      <svg class="bee-bubble__pointer" data-side="hidden" viewBox="0 0 11 24" aria-hidden="true">
+        <path d="M11 1C9.5 6.5 1.5 9.5 1.5 12C1.5 14.5 9.5 17.5 11 23Z" fill="currentColor" stroke="inherit" stroke-width="1" stroke-linejoin="round"/>
+      </svg>
       <div class="bee-bubble__shell">
         <div class="bee-bubble__head">
           <div class="bee-bubble__title">
             <span class="bee-bubble__dot" aria-hidden="true"></span>
             <span class="bee-bubble__label">Bee</span>
-            <span class="bee-bubble__mode">Local</span>
-            <span class="bee-bubble__model"></span>
+            <button type="button" class="bee-bubble__model-btn" title="Switch AI model" aria-label="Switch AI model" aria-expanded="false">
+              <span class="bee-bubble__model-provider">Local</span>
+              <span class="bee-bubble__model-sep">·</span>
+              <span class="bee-bubble__model-name">Model</span>
+              <span class="bee-bubble__model-chev" aria-hidden="true">▾</span>
+            </button>
           </div>
+          <div class="bee-bubble__model-menu hidden" role="listbox" aria-label="Select AI model"></div>
           <div class="bee-bubble__head-actions">
             <button type="button" class="bee-bubble__free-btn" title="Enable free chat resizing" aria-label="Enable free chat resizing" aria-pressed="false">
-              <svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M7.5 1.5h3v3M4.5 10.5h-3v-3M10.5 1.5l-3.5 3.5M1.5 10.5L5 7"/>
               </svg>
               <span>Free</span>
@@ -242,7 +260,7 @@ export class SpeechBubble {
         <div class="bee-bubble__subbar">
           <span class="bee-bubble__ctx">Chat only</span>
           <div class="bee-bubble__subbar-actions">
-            <button type="button" class="bee-bubble__mode-toggle bee-bubble__reset-chip hidden" title="Reset to compact 396×448 size">Reset size</button>
+            <button type="button" class="bee-bubble__mode-toggle bee-bubble__reset-chip hidden" title="Reset to compact ${DEFAULT_CHAT_W}×${DEFAULT_CHAT_H} size">Reset size</button>
             <button type="button" class="bee-bubble__mode-toggle bee-bubble__analysis-toggle" title="Toggle Fast / Detailed analysis">Fast</button>
           </div>
         </div>
@@ -278,11 +296,14 @@ export class SpeechBubble {
       </div>
     `;
 
+    this.pointerEl = this.el.querySelector('.bee-bubble__pointer');
     this.shellEl = this.el.querySelector('.bee-bubble__shell');
     this.dotEl = this.el.querySelector('.bee-bubble__dot');
     this.labelEl = this.el.querySelector('.bee-bubble__label');
-    this.modeEl = this.el.querySelector('.bee-bubble__mode');
-    this.modelEl = this.el.querySelector('.bee-bubble__model');
+    this.modelBtn = this.el.querySelector('.bee-bubble__model-btn');
+    this.modelProviderEl = this.el.querySelector('.bee-bubble__model-provider');
+    this.modelNameEl = this.el.querySelector('.bee-bubble__model-name');
+    this.modelMenuEl = this.el.querySelector('.bee-bubble__model-menu');
     this.ctxEl = this.el.querySelector('.bee-bubble__ctx');
     this.freeBtn = this.el.querySelector('.bee-bubble__free-btn');
     this.newBtn = this.el.querySelector('.bee-bubble__new');
@@ -320,6 +341,11 @@ export class SpeechBubble {
       this.menuModePill.textContent = label;
     };
 
+    this.modelBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.#setMenuOpen(false);
+      this.#setModelMenuOpen(!this.modelMenuOpen);
+    });
     this.modeToggleBtn.addEventListener('click', toggleAnalysisMode);
     this.menuModeBtn.addEventListener('click', () => {
       toggleAnalysisMode();
@@ -333,14 +359,17 @@ export class SpeechBubble {
     this.resetChipBtn.addEventListener('click', () => this.resetSize());
     this.moreBtn.addEventListener('click', (e) => {
       e.stopPropagation();
+      this.#setModelMenuOpen(false);
       this.#setMenuOpen(!this.menuOpen);
     });
     this.newBtn.addEventListener('click', () => {
       this.#setMenuOpen(false);
+      this.#setModelMenuOpen(false);
       this.newChat();
     });
     this.clearBtn.addEventListener('click', () => {
       this.#setMenuOpen(false);
+      this.#setModelMenuOpen(false);
       this.clearConversation();
     });
     this.scanBtn.addEventListener('click', () => this.scanScreenInChat());
@@ -363,6 +392,9 @@ export class SpeechBubble {
     this.el.addEventListener('pointerdown', (e) => {
       if (this.menuOpen && !e.target.closest('.bee-bubble__menu-wrap')) {
         this.#setMenuOpen(false);
+      }
+      if (this.modelMenuOpen && !e.target.closest('.bee-bubble__model-btn') && !e.target.closest('.bee-bubble__model-menu')) {
+        this.#setModelMenuOpen(false);
       }
       e.stopPropagation();
     });
@@ -552,6 +584,34 @@ export class SpeechBubble {
     this.moreBtn.setAttribute('aria-expanded', String(this.menuOpen));
   }
 
+  #setModelMenuOpen(on) {
+    this.modelMenuOpen = Boolean(on);
+    this.modelMenuEl.classList.toggle('hidden', !this.modelMenuOpen);
+    this.modelBtn.setAttribute('aria-expanded', String(this.modelMenuOpen));
+    if (this.modelMenuOpen) {
+      this.#renderModelMenu();
+      this.#loadModelCatalog(false);
+    }
+  }
+
+  #setAiState(next) {
+    if (this.glowResetTimer) {
+      clearTimeout(this.glowResetTimer);
+      this.glowResetTimer = null;
+    }
+    this.aiState = next;
+    this.el.dataset.aiState = next;
+    if (next === 'complete') {
+      this.glowResetTimer = setTimeout(() => {
+        this.glowResetTimer = null;
+        if (this.aiState === 'complete') {
+          this.aiState = 'idle';
+          this.el.dataset.aiState = 'idle';
+        }
+      }, 1100);
+    }
+  }
+
   #autoResizeInput() {
     this.inputEl.style.height = 'auto';
     const next = Math.min(96, Math.max(34, this.inputEl.scrollHeight));
@@ -575,8 +635,7 @@ export class SpeechBubble {
     applyChatThemeVars(this.el, {
       ...this.settings,
       chatAccentOverride: '',
-      bubbleOpacity: 0.95,
-      chatRadius: 14,
+      chatRadius: 15,
       chatShadow: 'medium',
       chatSpacing: 'comfortable',
     });
@@ -610,6 +669,12 @@ export class SpeechBubble {
     if (this.menuOpen) {
       const mr = this.menuEl.getBoundingClientRect();
       if (px >= mr.left - pad && px <= mr.right + pad && py >= mr.top - pad && py <= mr.bottom + pad) {
+        return true;
+      }
+    }
+    if (this.modelMenuOpen) {
+      const mmr = this.modelMenuEl.getBoundingClientRect();
+      if (px >= mmr.left - pad && px <= mmr.right + pad && py >= mmr.top - pad && py <= mmr.bottom + pad) {
         return true;
       }
     }
@@ -708,13 +773,175 @@ export class SpeechBubble {
   }
 
   #updateModeBadge(cfg) {
+    if (cfg) this.activeConfig = cfg;
     const activeProvider = cfg?.activeProvider || (cfg?.scanMode === 'api' ? 'openai' : 'ollama');
     const isExternal = activeProvider !== 'ollama';
-    this.modeEl.textContent = this.#providerLabel(cfg);
-    this.modeEl.classList.toggle('api', isExternal);
-    const modelName = cfg?.providerConfigs?.[activeProvider]?.model || cfg?.apiModel || '';
-    this.modelEl.textContent = modelName ? modelName.replace(/:latest$/, '') : '';
-    this.modelEl.title = modelName;
+    const label = this.#providerLabel(cfg);
+    const modelName = cfg?.providerConfigs?.[activeProvider]?.model || (isExternal ? cfg?.apiModel : cfg?.ollamaModel) || '';
+    const shortModel = modelName ? modelName.replace(/:latest$/, '') : 'Select model';
+
+    this.modelProviderEl.textContent = label;
+    this.modelBtn.classList.toggle('is-api', isExternal);
+    this.modelNameEl.textContent = shortModel;
+    this.modelBtn.title = modelName ? `${label} · ${modelName} (click to switch)` : 'Select AI model';
+  }
+
+  async #loadModelCatalog(forceRefresh = false) {
+    if (!this.scanHost || this.modelLoading) return;
+    if (!forceRefresh && this.modelCatalog.length > 0) return;
+
+    this.modelLoading = true;
+    this.modelStatusNote = 'Checking available models...';
+    this.#renderModelMenu();
+
+    try {
+      const cfg = await this.#getConfigSafe();
+      if (cfg) this.#updateModeBadge(cfg);
+      const entries = [];
+      const errors = [];
+
+      // Query Local (Ollama)
+      try {
+        const localRes = await this.scanHost.discoverModels?.('ollama');
+        const list = Array.isArray(localRes?.models) ? localRes.models : [];
+        if (list.length > 0) {
+          entries.push({ group: 'Local', providerId: 'ollama', models: list });
+        } else if (localRes && localRes.ok === false) {
+          errors.push('Local Ollama is offline or returned no models.');
+        }
+      } catch {
+        errors.push('Local Ollama is offline.');
+      }
+
+      // Query configured Cloud providers (only those with keys or custom endpoint; never expose keys)
+      const cloudIds = ['openai', 'gemini', 'anthropic', 'custom'];
+      for (const pid of cloudIds) {
+        const pCfg = cfg?.providerConfigs?.[pid] || {};
+        const configuredModel = typeof pCfg.model === 'string' ? pCfg.model.trim() : '';
+        const isActive = cfg?.activeProvider === pid;
+        if (!configuredModel && !isActive) continue;
+        try {
+          const res = await this.scanHost.discoverModels?.(pid);
+          const list = Array.isArray(res?.models) && res.models.length > 0
+            ? res.models
+            : (configuredModel ? [configuredModel] : []);
+          if (list.length > 0) {
+            const pLabel = cfg?.providerMeta?.[pid]?.shortLabel || pid.toUpperCase();
+            entries.push({ group: `Cloud · ${pLabel}`, providerId: pid, models: list });
+          }
+        } catch {
+          if (configuredModel) {
+            const pLabel = cfg?.providerMeta?.[pid]?.shortLabel || pid.toUpperCase();
+            entries.push({ group: `Cloud · ${pLabel}`, providerId: pid, models: [configuredModel] });
+          }
+        }
+      }
+
+      this.modelCatalog = entries;
+      this.modelStatusNote = entries.length === 0
+        ? (errors[0] || 'No models found. Start Ollama or configure a provider in Dashboard.')
+        : '';
+    } finally {
+      this.modelLoading = false;
+      this.#renderModelMenu();
+    }
+  }
+
+  async #switchModel(providerId, modelName) {
+    if (!this.scanHost || !providerId || !modelName) return;
+    if (this.busy) return;
+    try {
+      const cfg = this.activeConfig || (await this.#getConfigSafe());
+      const nextProviderCfg = { ...(cfg?.providerConfigs?.[providerId] || {}), model: modelName };
+      await this.scanHost.saveConfig({
+        activeProvider: providerId,
+        providerId,
+        providerConfig: nextProviderCfg,
+      });
+      const updated = await this.#getConfigSafe();
+      if (updated) this.#updateModeBadge(updated);
+      this.#setModelMenuOpen(false);
+    } catch (err) {
+      this.#setError(err?.message || 'Could not switch model.');
+      this.#setModelMenuOpen(false);
+    }
+  }
+
+  #renderModelMenu() {
+    this.modelMenuEl.innerHTML = '';
+
+    const head = document.createElement('div');
+    head.className = 'bee-bubble__model-menu-head';
+    const title = document.createElement('span');
+    title.textContent = this.modelLoading ? 'Refreshing...' : 'Switch model';
+    const refreshBtn = document.createElement('button');
+    refreshBtn.type = 'button';
+    refreshBtn.className = 'bee-bubble__model-refresh';
+    refreshBtn.textContent = 'Refresh';
+    refreshBtn.disabled = this.modelLoading;
+    refreshBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.#loadModelCatalog(true);
+    });
+    head.appendChild(title);
+    head.appendChild(refreshBtn);
+    this.modelMenuEl.appendChild(head);
+
+    if (this.modelLoading && this.modelCatalog.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'bee-bubble__model-empty';
+      empty.textContent = 'Checking local and configured cloud models...';
+      this.modelMenuEl.appendChild(empty);
+      return;
+    }
+
+    if (this.modelCatalog.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'bee-bubble__model-empty';
+      empty.textContent = this.modelStatusNote || 'No models available. Start Ollama or configure a provider in Dashboard.';
+      this.modelMenuEl.appendChild(empty);
+      return;
+    }
+
+    const activeProvider = this.activeConfig?.activeProvider || 'ollama';
+    const activeModel = this.activeConfig?.providerConfigs?.[activeProvider]?.model || '';
+
+    for (const grp of this.modelCatalog) {
+      const gLabel = document.createElement('div');
+      gLabel.className = 'bee-bubble__model-group';
+      gLabel.textContent = grp.group;
+      this.modelMenuEl.appendChild(gLabel);
+
+      for (const rawModel of grp.models) {
+        const modelId = typeof rawModel === 'string' ? rawModel : (rawModel?.id || rawModel?.name || '');
+        if (!modelId) continue;
+        const isCurrent = activeProvider === grp.providerId && activeModel === modelId;
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.className = `bee-bubble__model-item${isCurrent ? ' is-active' : ''}`;
+        item.setAttribute('role', 'option');
+        item.setAttribute('aria-selected', String(isCurrent));
+
+        const lbl = document.createElement('span');
+        lbl.className = 'bee-bubble__model-item-label';
+        lbl.textContent = modelId.replace(/:latest$/, '');
+        item.title = modelId;
+        item.appendChild(lbl);
+
+        if (isCurrent) {
+          const chk = document.createElement('span');
+          chk.className = 'bee-bubble__model-check';
+          chk.textContent = '✓';
+          item.appendChild(chk);
+        }
+
+        item.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.#switchModel(grp.providerId, modelId);
+        });
+        this.modelMenuEl.appendChild(item);
+      }
+    }
   }
 
   #isNearBottom() {
@@ -723,6 +950,7 @@ export class SpeechBubble {
 
   #updateStreamingMessage(fullText) {
     const stick = this.#isNearBottom();
+    if (this.aiState !== 'streaming') this.#setAiState('streaming');
     if (this.streamingMsgIndex < 0 || !this.messages[this.streamingMsgIndex]) {
       this.messages.push({
         role: 'bee',
@@ -756,10 +984,10 @@ export class SpeechBubble {
       wrap.className = 'bee-bubble__reply';
 
       const obs = msg.observation || {};
-      if (obs.screenType) {
+      if (obs.hasScreen) {
         const badge = document.createElement('span');
         badge.className = 'bee-bubble__type';
-        badge.textContent = obs.hasScreen ? 'screen' : obs.screenType;
+        badge.textContent = 'screen';
         wrap.appendChild(badge);
       }
 
@@ -960,6 +1188,7 @@ export class SpeechBubble {
     this.streamingMsgIndex = -1;
     this.#renderMessages(true);
     this.#setBusy(true, attachScreen ? 'Extracting text & analyzing...' : 'Preparing answer...');
+    this.#setAiState('thinking');
     this.#setError('');
     try {
       const result = await this.scanHost.analyze({
@@ -972,6 +1201,7 @@ export class SpeechBubble {
       if (!this.isOpen) return;
       this.#setBusy(false);
       if (result && result.ok === false) {
+        this.#setAiState('error');
         if (this.streamingMsgIndex >= 0) {
           this.messages.splice(this.streamingMsgIndex, 1);
           this.streamingMsgIndex = -1;
@@ -1002,9 +1232,11 @@ export class SpeechBubble {
         this.messages.push(finalMsg);
       }
       this.streamingMsgIndex = -1;
+      this.#setAiState('complete');
       this.#renderMessages(this.#isNearBottom());
     } catch (err) {
       this.#setBusy(false);
+      this.#setAiState('error');
       this.streamingMsgIndex = -1;
       this.#setError(err.message || 'Analysis failed.');
     }
@@ -1014,6 +1246,7 @@ export class SpeechBubble {
     this.scanHost?.cancel?.();
     this.#hideConsent(false);
     this.#setBusy(false);
+    this.#setAiState('cancelled');
     if (this.streamingMsgIndex >= 0 && this.messages[this.streamingMsgIndex]) {
       this.messages[this.streamingMsgIndex].streaming = false;
       this.streamingMsgIndex = -1;
@@ -1027,11 +1260,17 @@ export class SpeechBubble {
       clearTimeout(this.blurReleaseTimer);
       this.blurReleaseTimer = null;
     }
+    if (this.glowResetTimer) {
+      clearTimeout(this.glowResetTimer);
+      this.glowResetTimer = null;
+    }
     this.composerFocused = false;
     this.isOpen = false;
     this.positioned = false;
     this.resizing = false;
     this.#setMenuOpen(false);
+    this.#setModelMenuOpen(false);
+    this.#setAiState('idle');
     this.hasCapture = false;
     this.el.classList.remove('open', 'is-resizing');
     this.inputEl.blur();
@@ -1049,7 +1288,7 @@ export class SpeechBubble {
     this.onOpenChange?.(false);
   }
 
-  /** Positions the connector-free floating panel cleanly near the companion without overlap. */
+  /** Positions the Smoked Glass floating panel and subtle attached curved pointer toward the companion. */
   updatePosition(dt, petX, petTopY, petBottomY, petHalfW, viewW, viewH) {
     if (!this.isOpen || this.resizing) return;
     const w = this.el.offsetWidth || this.customW || DEFAULT_CHAT_W;
@@ -1058,6 +1297,7 @@ export class SpeechBubble {
 
     let targetX;
     let targetY;
+    let pointerSide = 'hidden';
 
     const fitsRight = petX + petHalfW + GAP + w <= viewW - MARGIN;
     const fitsLeft = petX - petHalfW - GAP - w >= MARGIN;
@@ -1065,12 +1305,15 @@ export class SpeechBubble {
     if (fitsRight) {
       targetX = petX + petHalfW + GAP;
       targetY = petMidY - h * 0.52;
+      pointerSide = 'left';
     } else if (fitsLeft) {
       targetX = petX - petHalfW - GAP - w;
       targetY = petMidY - h * 0.52;
+      pointerSide = 'right';
     } else {
       targetX = petX - w / 2;
       targetY = petTopY - GAP - h;
+      pointerSide = 'bottom';
     }
 
     targetX = Math.max(MARGIN, Math.min(viewW - w - MARGIN, targetX));
@@ -1086,6 +1329,21 @@ export class SpeechBubble {
       this.by += (targetY - this.by) * k;
     }
 
-    this.el.style.transform = `translate3d(${Math.round(this.bx)}px, ${Math.round(this.by)}px, 0)`;
+    const px = Math.round(this.bx);
+    const py = Math.round(this.by);
+    this.el.style.transform = `translate3d(${px}px, ${py}px, 0)`;
+
+    if (this.pointerEl) {
+      this.pointerEl.dataset.side = pointerSide;
+      if (pointerSide === 'left' || pointerSide === 'right') {
+        const relY = Math.round(Math.max(30, Math.min(h - 30, petMidY - py)));
+        this.pointerEl.style.left = '';
+        this.pointerEl.style.top = `${relY}px`;
+      } else if (pointerSide === 'bottom') {
+        const relX = Math.round(Math.max(30, Math.min(w - 30, petX - px)));
+        this.pointerEl.style.top = '';
+        this.pointerEl.style.left = `${relX}px`;
+      }
+    }
   }
 }

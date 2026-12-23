@@ -42,6 +42,9 @@ const VALID_CHAT_CONNECTORS = new Set(['curved', 'minimal', 'hidden']);
 const VALID_CHAT_SPACINGS = new Set(['compact', 'comfortable', 'relaxed']);
 const VALID_CHAT_SIZE_MODES = new Set(['compact', 'free']);
 const VALID_CHAT_MOTIONS = new Set(['normal', 'reduced']);
+const VALID_CHAT_GLASS = new Set(['frosted', 'balanced', 'solid']);
+const VALID_CHAT_TEXT_SIZES = new Set(['small', 'default', 'large']);
+const VALID_CHAT_THINKING_GLOWS = new Set(['subtle', 'off']);
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
 const settings = loadSettings();
@@ -193,6 +196,9 @@ function getScanConfig() {
     chatMotion: settings.chatMotion,
     chatCustomWidth: settings.chatCustomWidth,
     chatCustomHeight: settings.chatCustomHeight,
+    chatGlass: settings.chatGlass,
+    chatTextSize: settings.chatTextSize,
+    chatThinkingGlow: settings.chatThinkingGlow,
     ...getApiKeyStatus(activeProvider),
     ...getLastTestStatuses(),
     ...getUsageSummary(),
@@ -290,6 +296,9 @@ function sanitizeSettingsPatch(patch) {
   if (VALID_CHAT_MOTIONS.has(patch.chatMotion)) safe.chatMotion = patch.chatMotion;
   if (typeof patch.chatCustomWidth === 'number' && Number.isFinite(patch.chatCustomWidth)) safe.chatCustomWidth = Math.min(1200, Math.max(300, Math.round(patch.chatCustomWidth)));
   if (typeof patch.chatCustomHeight === 'number' && Number.isFinite(patch.chatCustomHeight)) safe.chatCustomHeight = Math.min(900, Math.max(280, Math.round(patch.chatCustomHeight)));
+  if (VALID_CHAT_GLASS.has(patch.chatGlass)) safe.chatGlass = patch.chatGlass;
+  if (VALID_CHAT_TEXT_SIZES.has(patch.chatTextSize)) safe.chatTextSize = patch.chatTextSize;
+  if (VALID_CHAT_THINKING_GLOWS.has(patch.chatThinkingGlow)) safe.chatThinkingGlow = patch.chatThinkingGlow;
   return safe;
 }
 ipcMain.on('settings:set', (_e, patch) => {

@@ -241,7 +241,10 @@
                     <button type="button" class="seg-btn" data-bstate="scanning">Scanning</button>
                     <button type="button" class="seg-btn" data-bstate="error">Error</button>
                   </div>
-                  <div class="bee-bubble" id="bubblePreviewBox" data-size-mode="compact" style="width: 396px; font-size: 13px;">
+                  <div class="bee-bubble" id="bubblePreviewBox" data-size-mode="compact" data-glass="balanced" data-glow="subtle" data-ai-state="idle" style="width: 350px;">
+                    <svg class="bee-bubble__pointer" viewBox="0 0 11 24" aria-hidden="true">
+                      <path d="M11 1C9.5 6.5 1.5 9.5 1.5 12C1.5 14.5 9.5 17.5 11 23Z" fill="currentColor" stroke="inherit" stroke-width="1" stroke-linejoin="round"/>
+                    </svg>
                     <div class="bee-bubble__head">
                       <div class="bee-bubble__title">
                         <span class="bee-bubble__dot" id="bpDot" aria-hidden="true"></span>
@@ -253,7 +256,6 @@
                       </div>
                     </div>
                     <div class="bee-bubble__body" id="bpBody">
-                      <span class="bee-bubble__type">Chat</span>
                       <div>Your Bee companion is active and ready. Click to type or scan your screen in RAM only.</div>
                     </div>
                     <div class="bee-bubble__ask" aria-hidden="true">
@@ -343,8 +345,8 @@
 
               <div class="ledger-row">
                 <div class="ledger-label">
-                  <span class="ledger-name">Chat Theme</span>
-                  <span class="ledger-help">Auto adapts Dashboard and Chat colors to your active companion.</span>
+                  <span class="ledger-name">Theme</span>
+                  <span class="ledger-help">Auto adapts Dashboard and Chat accents to your active companion.</span>
                 </div>
                 <div class="segmented" id="chatThemeSeg">
                   <button type="button" class="seg-btn active" data-theme-pref="auto">Auto</button>
@@ -355,15 +357,39 @@
 
               <div class="ledger-row">
                 <div class="ledger-label">
+                  <span class="ledger-name">Glass Surface</span>
+                  <span class="ledger-help">Controls translucent smoked-glass tint and readability.</span>
+                </div>
+                <div class="segmented" id="chatGlassSeg">
+                  <button type="button" class="seg-btn" data-glass="frosted">Frosted</button>
+                  <button type="button" class="seg-btn active" data-glass="balanced">Balanced</button>
+                  <button type="button" class="seg-btn" data-glass="solid">Solid</button>
+                </div>
+              </div>
+
+              <div class="ledger-row">
+                <div class="ledger-label">
+                  <span class="ledger-name">Text Size</span>
+                  <span class="ledger-help">Adjusts message readability inside the floating chat panel.</span>
+                </div>
+                <div class="segmented" id="chatTextSizeSeg">
+                  <button type="button" class="seg-btn" data-text-size="small">Small</button>
+                  <button type="button" class="seg-btn active" data-text-size="default">Default</button>
+                  <button type="button" class="seg-btn" data-text-size="large">Large</button>
+                </div>
+              </div>
+
+              <div class="ledger-row">
+                <div class="ledger-label">
                   <span class="ledger-name">Chat Size</span>
-                  <span class="ledger-help">Compact keeps a fixed 396×448 panel; Free enables manual corner resizing.</span>
+                  <span class="ledger-help">Compact keeps a fixed 350×380 panel; Free enables manual corner resizing.</span>
                 </div>
                 <div class="ledger-control">
                   <div class="segmented" id="chatSizeModeSeg">
                     <button type="button" class="seg-btn active" data-size-mode="compact">Compact</button>
                     <button type="button" class="seg-btn" data-size-mode="free">Free</button>
                   </div>
-                  <button type="button" class="btn btn-ghost" id="btnResetChatSize" title="Reset chat panel to 396×448">Reset</button>
+                  <button type="button" class="btn btn-ghost" id="btnResetChatSize" title="Reset chat panel to 350×380">Reset</button>
                 </div>
               </div>
 
@@ -375,6 +401,17 @@
                 <div class="segmented" id="chatMotionSeg">
                   <button type="button" class="seg-btn active" data-motion="normal">Normal</button>
                   <button type="button" class="seg-btn" data-motion="reduced">Reduced</button>
+                </div>
+              </div>
+
+              <div class="ledger-row">
+                <div class="ledger-label">
+                  <span class="ledger-name">Thinking Glow</span>
+                  <span class="ledger-help">Subtle pulsing border glow while the AI is thinking or streaming.</span>
+                </div>
+                <div class="segmented" id="chatThinkingGlowSeg">
+                  <button type="button" class="seg-btn active" data-glow="subtle">Subtle</button>
+                  <button type="button" class="seg-btn" data-glow="off">Off</button>
                 </div>
               </div>
             </div>

@@ -37,6 +37,9 @@ import {
     'wingAnimation',
     'animSpeed',
     'chatTheme',
+    'chatGlass',
+    'chatTextSize',
+    'chatThinkingGlow',
     'chatSizeMode',
     'chatMotion',
     'chatCustomWidth',
@@ -64,6 +67,9 @@ import {
       explanationTone: 'beginner',
       imageDetail: 'auto',
       chatTheme: 'auto',
+      chatGlass: 'balanced',
+      chatTextSize: 'default',
+      chatThinkingGlow: 'subtle',
       chatSizeMode: 'compact',
       chatMotion: 'normal',
       chatCustomWidth: DEFAULT_CHAT_W,
@@ -344,8 +350,7 @@ import {
     applyChatThemeVars(bp, {
       ...s,
       chatAccentOverride: '',
-      bubbleOpacity: 0.95,
-      chatRadius: 14,
+      chatRadius: 15,
       chatShadow: 'medium',
       chatSpacing: 'comfortable',
     });
@@ -363,13 +368,16 @@ import {
 
     if (state.bubblePreviewState === 'scanning') {
       dot.className = 'bee-bubble__dot busy';
+      bp.dataset.aiState = 'thinking';
       body.innerHTML = `<div class="bee-bubble__status"><span class="bee-bubble__spinner"></span><span>Analyzing your screen...</span></div>`;
     } else if (state.bubblePreviewState === 'error') {
       dot.className = 'bee-bubble__dot error';
+      bp.dataset.aiState = 'error';
       body.innerHTML = `<div class="bee-bubble__error">HTTP 404 · Endpoint or model not found. Verify settings in Screen Scan &amp; AI.</div>`;
     } else {
       dot.className = 'bee-bubble__dot';
-      body.innerHTML = `<span class="bee-bubble__type">Chat</span><div>Your ${s.mob === 'axolotl' ? 'Axolotl' : 'Bee'} companion is ready. Click to type or scan your screen in RAM only.</div>`;
+      bp.dataset.aiState = 'idle';
+      body.innerHTML = `<div>Your ${s.mob === 'axolotl' ? 'Axolotl' : 'Bee'} companion is ready. Click to type or scan your screen in RAM only.</div>`;
     }
   }
 
@@ -431,8 +439,11 @@ import {
     syncSliderFill(asSlider);
 
     setSegmentedActive('chatThemeSeg', 'themePref', s.chatTheme || 'auto');
+    setSegmentedActive('chatGlassSeg', 'glass', s.chatGlass || 'balanced');
+    setSegmentedActive('chatTextSizeSeg', 'textSize', s.chatTextSize || 'default');
     setSegmentedActive('chatSizeModeSeg', 'sizeMode', s.chatSizeMode === 'free' ? 'free' : 'compact');
     setSegmentedActive('chatMotionSeg', 'motion', s.chatMotion === 'reduced' ? 'reduced' : 'normal');
+    setSegmentedActive('chatThinkingGlowSeg', 'glow', s.chatThinkingGlow === 'off' ? 'off' : 'subtle');
 
     // Movement controls
     setToggleState('togAutoWalk', s.autoWalk !== false);
@@ -930,6 +941,18 @@ import {
       renderOverviewAndAppearance();
     });
   });
+  document.querySelectorAll('#chatGlassSeg .seg-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.settings.chatGlass = btn.dataset.glass;
+      renderOverviewAndAppearance();
+    });
+  });
+  document.querySelectorAll('#chatTextSizeSeg .seg-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.settings.chatTextSize = btn.dataset.textSize;
+      renderOverviewAndAppearance();
+    });
+  });
   document.querySelectorAll('#chatSizeModeSeg .seg-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.settings.chatSizeMode = btn.dataset.sizeMode;
@@ -948,6 +971,12 @@ import {
   document.querySelectorAll('#chatMotionSeg .seg-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.settings.chatMotion = btn.dataset.motion;
+      renderOverviewAndAppearance();
+    });
+  });
+  document.querySelectorAll('#chatThinkingGlowSeg .seg-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.settings.chatThinkingGlow = btn.dataset.glow;
       renderOverviewAndAppearance();
     });
   });

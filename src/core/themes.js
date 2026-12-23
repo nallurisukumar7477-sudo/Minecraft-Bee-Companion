@@ -12,11 +12,55 @@ export const VALID_CONNECTOR_STYLES = new Set(['curved', 'minimal', 'hidden']);
 export const VALID_SHADOW_LEVELS = new Set(['subtle', 'medium', 'strong']);
 export const VALID_MSG_SPACING = new Set(['compact', 'comfortable', 'relaxed']);
 export const VALID_BUBBLE_PLACEMENTS = new Set(['auto', 'left', 'right', 'top']);
+export const VALID_GLASS_SURFACES = new Set(['frosted', 'balanced', 'solid']);
+export const VALID_TEXT_SIZES = new Set(['small', 'default', 'large']);
+export const VALID_THINKING_GLOWS = new Set(['subtle', 'off']);
 
-export const DEFAULT_CHAT_W = 396;
-export const DEFAULT_CHAT_H = 448;
+export const DEFAULT_CHAT_W = 350;
+export const DEFAULT_CHAT_H = 380;
+export const LEGACY_DEFAULT_CHAT_W = 396;
+export const LEGACY_DEFAULT_CHAT_H = 448;
 export const MIN_CHAT_W = 300;
 export const MIN_CHAT_H = 280;
+
+export const GLASS_SURFACES = {
+  frosted: {
+    id: 'frosted',
+    label: 'Frosted',
+    bgAlpha: 0.72,
+    composerAlpha: 0.56,
+    inputAlpha: 0.62,
+    codeAlpha: 0.74,
+    blur: '18px',
+    highlight: 'rgba(255, 255, 255, 0.14)',
+  },
+  balanced: {
+    id: 'balanced',
+    label: 'Balanced',
+    bgAlpha: 0.86,
+    composerAlpha: 0.68,
+    inputAlpha: 0.76,
+    codeAlpha: 0.86,
+    blur: '14px',
+    highlight: 'rgba(255, 255, 255, 0.09)',
+  },
+  solid: {
+    id: 'solid',
+    label: 'Solid',
+    bgAlpha: 0.96,
+    composerAlpha: 0.88,
+    inputAlpha: 0.92,
+    codeAlpha: 0.96,
+    blur: '0px',
+    highlight: 'rgba(255, 255, 255, 0.06)',
+  },
+};
+
+export const TEXT_SIZE_PX = {
+  small: 12,
+  default: 13,
+  large: 14.5,
+};
 
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
@@ -34,19 +78,22 @@ export const THEMES = {
   bee: {
     id: 'bee',
     label: 'Bee Gold',
-    bgRgb: '23, 24, 29',
-    panelBg: '#1c1d22',
-    surface: 'rgba(255, 255, 255, 0.045)',
-    surfaceHover: 'rgba(255, 255, 255, 0.09)',
-    composerBg: 'rgba(15, 16, 20, 0.72)',
-    inputBg: '#101116',
-    codeBg: '#0d0e13',
+    bgRgb: '20, 21, 26',
+    panelBg: '#191a20',
+    surface: 'rgba(255, 255, 255, 0.048)',
+    surfaceHover: 'rgba(255, 255, 255, 0.095)',
+    composerRgb: '14, 15, 20',
+    inputRgb: '13, 14, 18',
+    codeRgb: '11, 12, 16',
+    composerBg: 'rgba(14, 15, 20, 0.68)',
+    inputBg: 'rgba(13, 14, 18, 0.76)',
+    codeBg: 'rgba(11, 12, 16, 0.86)',
     accent: '#e8b84b',
     accentHover: '#f4ca64',
     accentRgb: '232, 184, 75',
     accentText: '#fde68a',
     accentSoft: 'rgba(232, 184, 75, 0.14)',
-    accentBorder: 'rgba(232, 184, 75, 0.38)',
+    accentBorder: 'rgba(232, 184, 75, 0.32)',
     borderBronze: 'rgba(180, 123, 43, 0.42)',
     userBg: 'rgba(232, 184, 75, 0.15)',
     userBorder: 'rgba(232, 184, 75, 0.30)',
@@ -54,24 +101,27 @@ export const THEMES = {
     text: '#f4f0e6',
     muted: '#a39c8e',
     btnText: '#141310',
-    glow: 'rgba(232, 184, 75, 0.20)',
+    glow: 'rgba(232, 184, 75, 0.22)',
   },
   axolotl: {
     id: 'axolotl',
     label: 'Axolotl Rose',
-    bgRgb: '26, 21, 26',
-    panelBg: '#201a21',
-    surface: 'rgba(255, 232, 242, 0.05)',
-    surfaceHover: 'rgba(255, 232, 242, 0.10)',
-    composerBg: 'rgba(18, 14, 19, 0.74)',
-    inputBg: '#130f14',
-    codeBg: '#0f0c11',
+    bgRgb: '24, 19, 25',
+    panelBg: '#1e1820',
+    surface: 'rgba(255, 232, 242, 0.052)',
+    surfaceHover: 'rgba(255, 232, 242, 0.105)',
+    composerRgb: '16, 12, 18',
+    inputRgb: '15, 11, 17',
+    codeRgb: '12, 9, 14',
+    composerBg: 'rgba(16, 12, 18, 0.68)',
+    inputBg: 'rgba(15, 11, 17, 0.76)',
+    codeBg: 'rgba(12, 9, 14, 0.86)',
     accent: '#f472b6',
     accentHover: '#f9a8d4',
     accentRgb: '244, 114, 182',
     accentText: '#fbcfe8',
     accentSoft: 'rgba(244, 114, 182, 0.14)',
-    accentBorder: 'rgba(244, 114, 182, 0.38)',
+    accentBorder: 'rgba(244, 114, 182, 0.34)',
     borderBronze: 'rgba(232, 121, 249, 0.34)',
     userBg: 'rgba(244, 114, 182, 0.16)',
     userBorder: 'rgba(244, 114, 182, 0.32)',
@@ -79,7 +129,7 @@ export const THEMES = {
     text: '#f7eef3',
     muted: '#ae9aa6',
     btnText: '#1a1016',
-    glow: 'rgba(244, 114, 182, 0.20)',
+    glow: 'rgba(244, 114, 182, 0.22)',
   },
 };
 
@@ -87,6 +137,16 @@ export function resolveThemeId(settings = {}) {
   const pref = settings?.chatTheme;
   if (pref === 'bee' || pref === 'axolotl') return pref;
   return settings?.mob === 'axolotl' ? 'axolotl' : 'bee';
+}
+
+export function resolveGlassSurface(settings = {}) {
+  const raw = settings?.chatGlass;
+  return VALID_GLASS_SURFACES.has(raw) ? GLASS_SURFACES[raw] : GLASS_SURFACES.balanced;
+}
+
+export function resolveTextSizePx(settings = {}) {
+  const raw = settings?.chatTextSize;
+  return VALID_TEXT_SIZES.has(raw) ? TEXT_SIZE_PX[raw] : TEXT_SIZE_PX.default;
 }
 
 export function resolveThemeTokens(settings = {}) {
@@ -113,12 +173,12 @@ export function resolveThemeTokens(settings = {}) {
 
 export function shadowCssForIntensity(level = 'medium', accentRgb = '0, 0, 0') {
   if (level === 'subtle') {
-    return '0 8px 22px rgba(0, 0, 0, 0.34), 0 0 0 1px rgba(255, 255, 255, 0.04) inset';
+    return '0 8px 22px rgba(0, 0, 0, 0.34), 0 0 0 1px rgba(255, 255, 255, 0.05) inset';
   }
   if (level === 'strong') {
     return `0 22px 52px rgba(0, 0, 0, 0.64), 0 4px 18px rgba(${accentRgb}, 0.14), 0 0 0 1px rgba(255, 255, 255, 0.07) inset`;
   }
-  return `0 14px 36px rgba(0, 0, 0, 0.48), 0 2px 10px rgba(${accentRgb}, 0.08), 0 0 0 1px rgba(255, 255, 255, 0.05) inset`;
+  return `0 16px 40px rgba(0, 0, 0, 0.48), 0 2px 12px rgba(${accentRgb}, 0.07), 0 1px 0 rgba(255, 255, 255, 0.07) inset`;
 }
 
 export function messageGapForSpacing(spacing = 'comfortable') {
@@ -130,16 +190,26 @@ export function messageGapForSpacing(spacing = 'comfortable') {
 export function applyChatThemeVars(el, settings = {}) {
   if (!el) return;
   const t = resolveThemeTokens(settings);
-  const rawOpacity = Number(settings?.bubbleOpacity);
-  const opacity = Number.isFinite(rawOpacity) ? Math.min(1, Math.max(0.72, rawOpacity)) : 0.95;
+  const glass = resolveGlassSurface(settings);
+  const fontSize = resolveTextSizePx(settings);
+  const glowPref = settings?.chatThinkingGlow === 'off' ? 'off' : 'subtle';
   const rawRadius = Number(settings?.chatRadius);
-  const radius = Number.isFinite(rawRadius) ? Math.min(22, Math.max(8, Math.round(rawRadius))) : 14;
+  const radius = Number.isFinite(rawRadius) ? Math.min(22, Math.max(8, Math.round(rawRadius))) : 15;
   const shadow = shadowCssForIntensity(settings?.chatShadow, t.accentRgb);
   const msgGap = messageGapForSpacing(settings?.chatSpacing);
 
+  const bgCss = `rgba(${t.bgRgb}, ${glass.bgAlpha})`;
+  const composerCss = `rgba(${t.composerRgb}, ${glass.composerAlpha})`;
+  const inputCss = `rgba(${t.inputRgb}, ${glass.inputAlpha})`;
+  const codeCss = `rgba(${t.codeRgb}, ${glass.codeAlpha})`;
+
   el.dataset.theme = t.id;
-  el.style.setProperty('--bee-bg', `rgba(${t.bgRgb}, ${opacity})`);
+  el.dataset.glass = glass.id;
+  el.dataset.glow = glowPref;
+  el.style.setProperty('--bee-bg', bgCss);
   el.style.setProperty('--bee-bg-solid', `rgb(${t.bgRgb})`);
+  el.style.setProperty('--bee-backdrop-blur', glass.blur);
+  el.style.setProperty('--bee-inner-highlight', glass.highlight);
   el.style.setProperty('--bee-border', t.accentBorder);
   el.style.setProperty('--bee-accent', t.accent);
   el.style.setProperty('--bee-accent-hover', t.accentHover);
@@ -148,9 +218,9 @@ export function applyChatThemeVars(el, settings = {}) {
   el.style.setProperty('--bee-accent-soft', t.accentSoft);
   el.style.setProperty('--bee-surface', t.surface);
   el.style.setProperty('--bee-surface-hover', t.surfaceHover);
-  el.style.setProperty('--bee-composer-bg', t.composerBg);
-  el.style.setProperty('--bee-input-bg', t.inputBg);
-  el.style.setProperty('--bee-code-bg', t.codeBg);
+  el.style.setProperty('--bee-composer-bg', composerCss);
+  el.style.setProperty('--bee-input-bg', inputCss);
+  el.style.setProperty('--bee-code-bg', codeCss);
   el.style.setProperty('--bee-user-bg', t.userBg);
   el.style.setProperty('--bee-user-border', t.userBorder);
   el.style.setProperty('--bee-user-text', t.userText);
@@ -159,6 +229,7 @@ export function applyChatThemeVars(el, settings = {}) {
   el.style.setProperty('--bee-radius', `${radius}px`);
   el.style.setProperty('--bee-shadow', shadow);
   el.style.setProperty('--bee-msg-gap', msgGap);
+  el.style.setProperty('--bee-font-size', `${fontSize}px`);
   return t;
 }
 
