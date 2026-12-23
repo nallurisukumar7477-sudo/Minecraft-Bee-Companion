@@ -4,6 +4,11 @@
    real Save Changes persistence, and live Electron IPC bindings.
    ------------------------------------------------------------- */
 import { PetPreview3D } from './PetPreview3D.js';
+import {
+  applyChatThemeVars,
+  applyDashboardThemeVars,
+  resolveThemeTokens,
+} from '../core/themes.js';
 
 (() => {
   'use strict';
@@ -30,11 +35,20 @@ import { PetPreview3D } from './PetPreview3D.js';
     'idleAnimation',
     'wingAnimation',
     'animSpeed',
+    'chatTheme',
+    'chatAccentOverride',
     'bubbleSize',
     'bubbleWidth',
+    'chatMaxHeight',
     'bubbleFontSize',
     'bubbleOpacity',
     'bubblePlacement',
+    'chatRadius',
+    'chatShadow',
+    'chatConnector',
+    'chatSpacing',
+    'chatTransitions',
+    'chatReduceMotion',
   ];
 
   const state = {
@@ -57,11 +71,20 @@ import { PetPreview3D } from './PetPreview3D.js';
       responseStyle: 'concise',
       explanationTone: 'beginner',
       imageDetail: 'auto',
-      bubbleSize: 'compact',
-      bubbleWidth: 320,
+      chatTheme: 'auto',
+      chatAccentOverride: '',
+      bubbleSize: 'adaptive',
+      bubbleWidth: 368,
+      chatMaxHeight: 480,
       bubbleFontSize: 13,
-      bubbleOpacity: 0.94,
+      bubbleOpacity: 0.95,
       bubblePlacement: 'auto',
+      chatRadius: 14,
+      chatShadow: 'medium',
+      chatConnector: 'curved',
+      chatSpacing: 'comfortable',
+      chatTransitions: true,
+      chatReduceMotion: false,
     },
     savedAppearance: null,
     dirtyAppearance: false,
@@ -330,23 +353,26 @@ import { PetPreview3D } from './PetPreview3D.js';
     const s = state.settings;
     const bp = document.getElementById('bubblePreviewBox');
     const dot = document.getElementById('bpDot');
+    const lbl = document.getElementById('bpLabel');
     const badge = document.getElementById('bpModeBadge');
     const body = document.getElementById('bpBody');
-    const tail = document.getElementById('bpTail');
     if (!bp) return;
 
-    const bw = Math.min(440, Math.max(260, Number(s.bubbleWidth) || 320));
+    applyChatThemeVars(bp, s);
+    const bw = Math.min(460, Math.max(280, Number(s.bubbleWidth) || 368));
     const bf = Math.min(16, Math.max(11, Number(s.bubbleFontSize) || 13));
-    const op = Math.min(1, Math.max(0.72, Number(s.bubbleOpacity) ?? 0.94));
     const place = s.bubblePlacement || 'auto';
+    const sizeMode = ['compact', 'adaptive', 'expanded'].includes(s.bubbleSize) ? s.bubbleSize : 'adaptive';
+    const connector = ['curved', 'minimal', 'hidden'].includes(s.chatConnector) ? s.chatConnector : 'curved';
 
     bp.style.width = `${bw}px`;
     bp.style.fontSize = `${bf}px`;
-    bp.style.background = `rgba(27, 30, 36, ${op})`;
-    bp.classList.toggle('is-expanded', s.bubbleSize === 'expanded');
-    if (tail) tail.style.background = `rgba(27, 30, 36, ${op})`;
-
+    bp.classList.remove('is-compact', 'is-adaptive', 'is-expanded');
+    bp.classList.add(`is-${sizeMode}`);
+    bp.classList.toggle('no-transitions', s.chatTransitions === false || Boolean(s.chatReduceMotion));
+    bp.dataset.connector = connector;
     bp.dataset.tail = place === 'right' ? 'left' : place === 'left' ? 'right' : 'bottom';
+    if (lbl) lbl.textContent = s.mob === 'axolotl' ? 'Axolotl' : 'Bee';
 
     const ap = state.scanConfig?.activeProvider || s.activeProvider || 'ollama';
     const isExt = ap !== 'ollama';
@@ -361,7 +387,7 @@ import { PetPreview3D } from './PetPreview3D.js';
       body.innerHTML = `<div class="bee-bubble__error">HTTP 404 · Endpoint or model not found. Verify settings in Screen Scan &amp; AI.</div>`;
     } else {
       dot.className = 'bee-bubble__dot';
-      body.innerHTML = `<span class="bee-bubble__type">Desktop</span><div>Your Bee pet is active and ready. Click Screen Scan &amp; Observe to inspect the screen in RAM only.</div>`;
+      body.innerHTML = `<span class="bee-bubble__type">Chat</span><div>Your ${s.mob === 'axolotl' ? 'Axolotl' : 'Bee'} companion is ready. Click to type or scan your screen in RAM only.</div>`;
     }
   }
 
@@ -396,6 +422,9 @@ import { PetPreview3D } from './PetPreview3D.js';
     const px = Number(s.petSize) || 100;
     const skey = sizeKeyFromPx(px);
 
+    // Sync Dashboard theme smoothly to active companion / manual override.
+    const activeTheme = applyDashboardThemeVars(document.documentElement, s);
+
     document.getElementById('miniMobIcon').innerHTML = miniMobGlyph(mob);
     document.getElementById('miniMobName').textContent = `${cap(mob)} · ${cap(skey)}`;
     document.getElementById('miniMobSub').textContent = `${px} px constant scale`;
@@ -419,14 +448,34 @@ import { PetPreview3D } from './PetPreview3D.js';
     document.getElementById('animSpeedVal').textContent = `${aSpeed.toFixed(1)}×`;
     syncSliderFill(asSlider);
 
-    setSegmentedActive('bubbleDensitySeg', 'density', s.bubbleSize === 'expanded' ? 'expanded' : 'compact');
-    setSegmentedActive('bubblePlacementSeg', 'place', s.bubblePlacement || 'auto');
+    setSegmentedActive('chatThemeSeg', 'themePref', s.chatTheme || 'auto');
+    const accentPicker = document.getElementById('chatAccentPicker');
+    const accentVal = document.getElementById('chatAccentVal');
+    const hasCustomAccent = typeof s.chatAccentOverride === 'string' && /^#[0-9a-fA-F]{6}$/.test(s.chatAccentOverride);
+    if (accentPicker) accentPicker.value = hasCustomAccent ? s.chatAccentOverride : activeTheme.accent;
+    if (accentVal) accentVal.textContent = hasCustomAccent ? s.chatAccentOverride : 'Theme';
 
-    const bw = Math.min(440, Math.max(260, Number(s.bubbleWidth) || 320));
+    const sizeMode = ['compact', 'adaptive', 'expanded'].includes(s.bubbleSize) ? s.bubbleSize : 'adaptive';
+    setSegmentedActive('bubbleDensitySeg', 'density', sizeMode);
+    setSegmentedActive('bubblePlacementSeg', 'place', s.bubblePlacement || 'auto');
+    setSegmentedActive('chatShadowSeg', 'shadow', s.chatShadow || 'medium');
+    setSegmentedActive('chatConnectorSeg', 'connector', s.chatConnector || 'curved');
+    setSegmentedActive('chatSpacingSeg', 'spacing', s.chatSpacing || 'comfortable');
+
+    const bw = Math.min(460, Math.max(280, Number(s.bubbleWidth) || 368));
     const bwSlider = document.getElementById('bubbleWidthSlider');
     bwSlider.value = bw;
     document.getElementById('bubbleWidthVal').textContent = `${bw} px`;
     syncSliderFill(bwSlider);
+    setSegmentedActive('widthPresetSeg', 'width', bw);
+
+    const mh = Math.min(720, Math.max(300, Number(s.chatMaxHeight) || 480));
+    const mhSlider = document.getElementById('chatMaxHeightSlider');
+    if (mhSlider) {
+      mhSlider.value = mh;
+      document.getElementById('chatMaxHeightVal').textContent = `${mh} px`;
+      syncSliderFill(mhSlider);
+    }
 
     const bf = Math.min(16, Math.max(11, Number(s.bubbleFontSize) || 13));
     const bfSlider = document.getElementById('bubbleFontSlider');
@@ -434,11 +483,22 @@ import { PetPreview3D } from './PetPreview3D.js';
     document.getElementById('bubbleFontVal').textContent = `${bf} px`;
     syncSliderFill(bfSlider);
 
-    const bo = Math.min(1, Math.max(0.72, Number(s.bubbleOpacity) ?? 0.94));
+    const bo = Math.min(1, Math.max(0.72, Number(s.bubbleOpacity) ?? 0.95));
     const boSlider = document.getElementById('bubbleOpacitySlider');
     boSlider.value = bo;
     document.getElementById('bubbleOpacityVal').textContent = `${Math.round(bo * 100)}%`;
     syncSliderFill(boSlider);
+
+    const br = Math.min(22, Math.max(8, Number(s.chatRadius) || 14));
+    const brSlider = document.getElementById('chatRadiusSlider');
+    if (brSlider) {
+      brSlider.value = br;
+      document.getElementById('chatRadiusVal').textContent = `${br} px`;
+      syncSliderFill(brSlider);
+    }
+
+    setToggleState('togChatTransitions', s.chatTransitions !== false);
+    setToggleState('togChatReduceMotion', Boolean(s.chatReduceMotion));
 
     // Movement controls
     setToggleState('togAutoWalk', s.autoWalk !== false);
@@ -930,9 +990,53 @@ import { PetPreview3D } from './PetPreview3D.js';
       renderBubblePreview();
     });
   });
+  document.querySelectorAll('#chatThemeSeg .seg-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.settings.chatTheme = btn.dataset.themePref;
+      renderOverviewAndAppearance();
+    });
+  });
+  const accentPicker = document.getElementById('chatAccentPicker');
+  if (accentPicker) {
+    accentPicker.addEventListener('input', () => {
+      state.settings.chatAccentOverride = accentPicker.value;
+      renderOverviewAndAppearance();
+    });
+  }
+  const btnResetAccent = document.getElementById('btnResetAccent');
+  if (btnResetAccent) {
+    btnResetAccent.addEventListener('click', () => {
+      state.settings.chatAccentOverride = '';
+      renderOverviewAndAppearance();
+    });
+  }
   document.querySelectorAll('#bubbleDensitySeg .seg-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.settings.bubbleSize = btn.dataset.density;
+      renderOverviewAndAppearance();
+    });
+  });
+  document.querySelectorAll('#widthPresetSeg .seg-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.settings.bubbleWidth = Number(btn.dataset.width) || 368;
+      renderOverviewAndAppearance();
+    });
+  });
+  document.querySelectorAll('#chatShadowSeg .seg-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.settings.chatShadow = btn.dataset.shadow;
+      renderOverviewAndAppearance();
+    });
+  });
+  document.querySelectorAll('#chatConnectorSeg .seg-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.settings.chatConnector = btn.dataset.connector;
+      renderOverviewAndAppearance();
+    });
+  });
+  document.querySelectorAll('#chatSpacingSeg .seg-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.settings.chatSpacing = btn.dataset.spacing;
       renderOverviewAndAppearance();
     });
   });
@@ -948,9 +1052,20 @@ import { PetPreview3D } from './PetPreview3D.js';
     state.settings.bubbleWidth = Number(bwSlider.value);
     document.getElementById('bubbleWidthVal').textContent = `${state.settings.bubbleWidth} px`;
     syncSliderFill(bwSlider);
+    setSegmentedActive('widthPresetSeg', 'width', state.settings.bubbleWidth);
     renderBubblePreview();
     syncDirtyUi();
   });
+  const mhSlider = document.getElementById('chatMaxHeightSlider');
+  if (mhSlider) {
+    mhSlider.addEventListener('input', () => {
+      state.settings.chatMaxHeight = Number(mhSlider.value);
+      document.getElementById('chatMaxHeightVal').textContent = `${state.settings.chatMaxHeight} px`;
+      syncSliderFill(mhSlider);
+      renderBubblePreview();
+      syncDirtyUi();
+    });
+  }
   const bfSlider = document.getElementById('bubbleFontSlider');
   bfSlider.addEventListener('input', () => {
     state.settings.bubbleFontSize = Number(bfSlider.value);
@@ -967,6 +1082,30 @@ import { PetPreview3D } from './PetPreview3D.js';
     renderBubblePreview();
     syncDirtyUi();
   });
+  const brSlider = document.getElementById('chatRadiusSlider');
+  if (brSlider) {
+    brSlider.addEventListener('input', () => {
+      state.settings.chatRadius = Number(brSlider.value);
+      document.getElementById('chatRadiusVal').textContent = `${state.settings.chatRadius} px`;
+      syncSliderFill(brSlider);
+      renderBubblePreview();
+      syncDirtyUi();
+    });
+  }
+  const togChatTrans = document.getElementById('togChatTransitions');
+  if (togChatTrans) {
+    togChatTrans.addEventListener('click', () => {
+      state.settings.chatTransitions = !(state.settings.chatTransitions !== false);
+      renderOverviewAndAppearance();
+    });
+  }
+  const togChatRM = document.getElementById('togChatReduceMotion');
+  if (togChatRM) {
+    togChatRM.addEventListener('click', () => {
+      state.settings.chatReduceMotion = !state.settings.chatReduceMotion;
+      renderOverviewAndAppearance();
+    });
+  }
 
   document.getElementById('btnSaveAppearance').addEventListener('click', (e) => saveAppearanceChanges(e.currentTarget));
   document.getElementById('btnSaveAppearanceBar').addEventListener('click', (e) => saveAppearanceChanges(e.currentTarget));

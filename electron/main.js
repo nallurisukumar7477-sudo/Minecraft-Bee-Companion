@@ -34,8 +34,13 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEV_URL = process.env.VITE_DEV_SERVER_URL;
 const IDLE_POLL_MS = 15_000;
 const ASLEEP = new Set(['sleep', 'sleepy']);
-const VALID_BUBBLE_SIZES = new Set(['compact', 'expanded']);
+const VALID_BUBBLE_SIZES = new Set(['compact', 'adaptive', 'expanded']);
 const VALID_BUBBLE_PLACEMENTS = new Set(['auto', 'left', 'right', 'top']);
+const VALID_CHAT_THEMES = new Set(['auto', 'bee', 'axolotl']);
+const VALID_CHAT_SHADOWS = new Set(['subtle', 'medium', 'strong']);
+const VALID_CHAT_CONNECTORS = new Set(['curved', 'minimal', 'hidden']);
+const VALID_CHAT_SPACINGS = new Set(['compact', 'comfortable', 'relaxed']);
+const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
 const settings = loadSettings();
 let win = null;
@@ -173,6 +178,15 @@ function getScanConfig() {
     bubbleFontSize: settings.bubbleFontSize,
     bubbleOpacity: settings.bubbleOpacity,
     bubblePlacement: settings.bubblePlacement,
+    chatTheme: settings.chatTheme,
+    chatAccentOverride: settings.chatAccentOverride,
+    chatMaxHeight: settings.chatMaxHeight,
+    chatRadius: settings.chatRadius,
+    chatShadow: settings.chatShadow,
+    chatConnector: settings.chatConnector,
+    chatSpacing: settings.chatSpacing,
+    chatTransitions: settings.chatTransitions !== false,
+    chatReduceMotion: Boolean(settings.chatReduceMotion),
     ...getApiKeyStatus(activeProvider),
     ...getLastTestStatuses(),
     ...getUsageSummary(),
@@ -250,10 +264,22 @@ function sanitizeSettingsPatch(patch) {
   if (typeof patch.wingAnimation === 'boolean') safe.wingAnimation = patch.wingAnimation;
   if (typeof patch.animSpeed === 'number' && Number.isFinite(patch.animSpeed)) safe.animSpeed = Math.min(2, Math.max(0.5, Math.round(patch.animSpeed * 10) / 10));
   if (VALID_BUBBLE_SIZES.has(patch.bubbleSize)) safe.bubbleSize = patch.bubbleSize;
-  if (typeof patch.bubbleWidth === 'number' && Number.isFinite(patch.bubbleWidth)) safe.bubbleWidth = Math.min(440, Math.max(260, Math.round(patch.bubbleWidth)));
+  if (typeof patch.bubbleWidth === 'number' && Number.isFinite(patch.bubbleWidth)) safe.bubbleWidth = Math.min(460, Math.max(280, Math.round(patch.bubbleWidth)));
   if (typeof patch.bubbleFontSize === 'number' && Number.isFinite(patch.bubbleFontSize)) safe.bubbleFontSize = Math.min(16, Math.max(11, Math.round(patch.bubbleFontSize)));
   if (typeof patch.bubbleOpacity === 'number' && Number.isFinite(patch.bubbleOpacity)) safe.bubbleOpacity = Math.min(1, Math.max(0.72, Math.round(patch.bubbleOpacity * 100) / 100));
   if (VALID_BUBBLE_PLACEMENTS.has(patch.bubblePlacement)) safe.bubblePlacement = patch.bubblePlacement;
+  if (VALID_CHAT_THEMES.has(patch.chatTheme)) safe.chatTheme = patch.chatTheme;
+  if (typeof patch.chatAccentOverride === 'string') {
+    const trimmed = patch.chatAccentOverride.trim();
+    if (!trimmed || HEX_COLOR_RE.test(trimmed)) safe.chatAccentOverride = trimmed;
+  }
+  if (typeof patch.chatMaxHeight === 'number' && Number.isFinite(patch.chatMaxHeight)) safe.chatMaxHeight = Math.min(680, Math.max(300, Math.round(patch.chatMaxHeight)));
+  if (typeof patch.chatRadius === 'number' && Number.isFinite(patch.chatRadius)) safe.chatRadius = Math.min(22, Math.max(8, Math.round(patch.chatRadius)));
+  if (VALID_CHAT_SHADOWS.has(patch.chatShadow)) safe.chatShadow = patch.chatShadow;
+  if (VALID_CHAT_CONNECTORS.has(patch.chatConnector)) safe.chatConnector = patch.chatConnector;
+  if (VALID_CHAT_SPACINGS.has(patch.chatSpacing)) safe.chatSpacing = patch.chatSpacing;
+  if (typeof patch.chatTransitions === 'boolean') safe.chatTransitions = patch.chatTransitions;
+  if (typeof patch.chatReduceMotion === 'boolean') safe.chatReduceMotion = patch.chatReduceMotion;
   return safe;
 }
 ipcMain.on('settings:set', (_e, patch) => {
@@ -280,10 +306,11 @@ ipcMain.on('window:focusable', (_e, on) => {
   const want = Boolean(on);
   try {
     if (want) {
+      // Only enable focusability when the user explicitly clicks the chat composer to type.
       if (!win.isFocusable()) win.setFocusable(true);
       if (!win.isFocused()) win.focus();
     } else {
-      if (win.isFocused()) win.blur();
+      // Release focusability without aggressively calling blur() on unrelated foreground apps.
       if (win.isFocusable()) win.setFocusable(false);
     }
   } catch {

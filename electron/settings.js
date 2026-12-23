@@ -36,16 +36,30 @@ export const DEFAULTS = {
   idleAnimation: true,
   wingAnimation: true,
   animSpeed: 1,
-  bubbleSize: 'compact',
-  bubbleWidth: 320,
+  bubbleSize: 'adaptive',
+  bubbleWidth: 368,
   bubbleFontSize: 13,
-  bubbleOpacity: 0.94,
+  bubbleOpacity: 0.95,
   bubblePlacement: 'auto',
+  chatTheme: 'auto',
+  chatAccentOverride: '',
+  chatMaxHeight: 480,
+  chatRadius: 14,
+  chatShadow: 'medium',
+  chatConnector: 'curved',
+  chatSpacing: 'comfortable',
+  chatTransitions: true,
+  chatReduceMotion: false,
 };
 
 const VALID_SCAN_MODES = new Set(['ollama', 'api']);
-const VALID_BUBBLE_SIZES = new Set(['compact', 'expanded']);
+const VALID_BUBBLE_SIZES = new Set(['compact', 'adaptive', 'expanded']);
 const VALID_BUBBLE_PLACEMENTS = new Set(['auto', 'left', 'right', 'top']);
+const VALID_CHAT_THEMES = new Set(['auto', 'bee', 'axolotl']);
+const VALID_CHAT_SHADOWS = new Set(['subtle', 'medium', 'strong']);
+const VALID_CHAT_CONNECTORS = new Set(['curved', 'minimal', 'hidden']);
+const VALID_CHAT_SPACINGS = new Set(['compact', 'comfortable', 'relaxed']);
+const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 const file = () => path.join(app.getPath('userData'), 'settings.json');
 
 function sanitizeProviderConfigs(raw, legacy = {}) {
@@ -150,7 +164,7 @@ export function loadSettings() {
   if (typeof settings.bubbleWidth !== 'number' || !Number.isFinite(settings.bubbleWidth)) {
     settings.bubbleWidth = DEFAULTS.bubbleWidth;
   } else {
-    settings.bubbleWidth = Math.min(440, Math.max(260, Math.round(settings.bubbleWidth)));
+    settings.bubbleWidth = Math.min(460, Math.max(280, Math.round(settings.bubbleWidth)));
   }
   if (typeof settings.bubbleFontSize !== 'number' || !Number.isFinite(settings.bubbleFontSize)) {
     settings.bubbleFontSize = DEFAULTS.bubbleFontSize;
@@ -163,6 +177,27 @@ export function loadSettings() {
     settings.bubbleOpacity = Math.min(1, Math.max(0.72, Math.round(settings.bubbleOpacity * 100) / 100));
   }
   if (!VALID_BUBBLE_PLACEMENTS.has(settings.bubblePlacement)) settings.bubblePlacement = DEFAULTS.bubblePlacement;
+  if (!VALID_CHAT_THEMES.has(settings.chatTheme)) settings.chatTheme = DEFAULTS.chatTheme;
+  if (typeof settings.chatAccentOverride !== 'string' || (settings.chatAccentOverride.trim() && !HEX_COLOR_RE.test(settings.chatAccentOverride.trim()))) {
+    settings.chatAccentOverride = '';
+  } else {
+    settings.chatAccentOverride = settings.chatAccentOverride.trim();
+  }
+  if (typeof settings.chatMaxHeight !== 'number' || !Number.isFinite(settings.chatMaxHeight)) {
+    settings.chatMaxHeight = DEFAULTS.chatMaxHeight;
+  } else {
+    settings.chatMaxHeight = Math.min(680, Math.max(300, Math.round(settings.chatMaxHeight)));
+  }
+  if (typeof settings.chatRadius !== 'number' || !Number.isFinite(settings.chatRadius)) {
+    settings.chatRadius = DEFAULTS.chatRadius;
+  } else {
+    settings.chatRadius = Math.min(22, Math.max(8, Math.round(settings.chatRadius)));
+  }
+  if (!VALID_CHAT_SHADOWS.has(settings.chatShadow)) settings.chatShadow = DEFAULTS.chatShadow;
+  if (!VALID_CHAT_CONNECTORS.has(settings.chatConnector)) settings.chatConnector = DEFAULTS.chatConnector;
+  if (!VALID_CHAT_SPACINGS.has(settings.chatSpacing)) settings.chatSpacing = DEFAULTS.chatSpacing;
+  if (typeof settings.chatTransitions !== 'boolean') settings.chatTransitions = DEFAULTS.chatTransitions;
+  if (typeof settings.chatReduceMotion !== 'boolean') settings.chatReduceMotion = DEFAULTS.chatReduceMotion;
   return settings;
 }
 

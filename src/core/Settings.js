@@ -29,11 +29,20 @@ export const DEFAULTS = {
   idleAnimation: true,
   wingAnimation: true,
   animSpeed: 1,
-  bubbleSize: 'compact',
-  bubbleWidth: 320,
+  bubbleSize: 'adaptive',
+  bubbleWidth: 368,
   bubbleFontSize: 13,
-  bubbleOpacity: 0.94,
+  bubbleOpacity: 0.95,
   bubblePlacement: 'auto',
+  chatTheme: 'auto',
+  chatAccentOverride: '',
+  chatMaxHeight: 480,
+  chatRadius: 14,
+  chatShadow: 'medium',
+  chatConnector: 'curved',
+  chatSpacing: 'comfortable',
+  chatTransitions: true,
+  chatReduceMotion: false,
 };
 
 const STORAGE_KEY = 'minecraft_mob.settings.v1';

@@ -78,11 +78,21 @@ function updatePlacement() {
 let lastBubbleAppearanceKey = '';
 function syncBubbleAppearance() {
   const key = [
+    settings.mob ?? '',
+    settings.chatTheme ?? '',
+    settings.chatAccentOverride ?? '',
     settings.bubbleSize ?? '',
     settings.bubbleWidth ?? '',
+    settings.chatMaxHeight ?? '',
     settings.bubbleFontSize ?? '',
     settings.bubbleOpacity ?? '',
     settings.bubblePlacement ?? '',
+    settings.chatRadius ?? '',
+    settings.chatShadow ?? '',
+    settings.chatConnector ?? '',
+    settings.chatSpacing ?? '',
+    settings.chatTransitions ?? '',
+    settings.chatReduceMotion ?? '',
   ].join('|');
   if (key === lastBubbleAppearanceKey) return;
   lastBubbleAppearanceKey = key;
@@ -90,8 +100,8 @@ function syncBubbleAppearance() {
 }
 
 function updateBubble(dt) {
-  if (!bubble.isOpen) return;
   syncBubbleAppearance();
+  if (!bubble.isOpen) return;
   const { scale, floorY } = character.placement;
   const petX = screen.toScreenX(character.loco.x);
   const petBottomY = screen.toScreenY(floorY + character.lift);

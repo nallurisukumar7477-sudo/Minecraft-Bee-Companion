@@ -241,15 +241,15 @@
                     <button type="button" class="seg-btn" data-bstate="scanning">Scanning</button>
                     <button type="button" class="seg-btn" data-bstate="error">Error</button>
                   </div>
-                  <div class="bee-bubble" id="bubblePreviewBox" data-tail="bottom" style="width: 320px; font-size: 13px;">
+                  <div class="bee-bubble is-adaptive" id="bubblePreviewBox" data-tail="bottom" data-connector="curved" style="width: 368px; font-size: 13px;">
                     <div class="bee-bubble__head">
                       <div class="bee-bubble__title">
                         <span class="bee-bubble__dot" id="bpDot" aria-hidden="true"></span>
-                        <span class="bee-bubble__label">Bee Observe</span>
+                        <span class="bee-bubble__label" id="bpLabel">Bee</span>
                         <span class="bee-bubble__mode" id="bpModeBadge">Local</span>
                       </div>
                       <div class="bee-bubble__head-actions" aria-hidden="true">
-                        <span>⌫</span><span>↻</span><span>✕</span>
+                        <span>＋</span><span>⤢</span><span>✕</span>
                       </div>
                     </div>
                     <div class="bee-bubble__body" id="bpBody">
@@ -257,10 +257,12 @@
                       <div>Your Bee pet is active and ready. Click Screen Scan &amp; Observe to inspect the screen in RAM only.</div>
                     </div>
                     <div class="bee-bubble__ask" aria-hidden="true">
-                      <div class="bee-bubble__input-mock">Ask about this screen...</div>
+                      <div class="bee-bubble__input-mock">Click to type…</div>
                       <div class="bee-bubble__send-mock">↵</div>
                     </div>
-                    <div class="bee-bubble__tail" id="bpTail" aria-hidden="true"></div>
+                    <svg class="bee-bubble__connector" id="bpConnector" width="14" height="28" viewBox="0 0 14 28" aria-hidden="true">
+                      <path d="M14,0 C11,8 6,12 1,14 C6,16 11,20 14,28" fill="var(--bee-bg)" stroke="var(--bee-border)" stroke-width="1.5" stroke-linejoin="round" />
+                    </svg>
                   </div>
                 </div>
                 <div class="appearance-3d-box">
@@ -344,23 +346,66 @@
 
               <div class="ledger-row">
                 <div class="ledger-label">
-                  <span class="ledger-name">Bubble Density</span>
-                  <span class="ledger-help">Applies to the existing Screen Scan speech bubble.</span>
+                  <span class="ledger-name">Chat Theme</span>
+                  <span class="ledger-help">Auto adapts Dashboard and Chat Bubble colors to your active companion.</span>
                 </div>
-                <div class="segmented" id="bubbleDensitySeg">
-                  <button type="button" class="seg-btn active" data-density="compact">Compact</button>
-                  <button type="button" class="seg-btn" data-density="expanded">Expanded</button>
+                <div class="segmented" id="chatThemeSeg">
+                  <button type="button" class="seg-btn active" data-theme-pref="auto">Auto</button>
+                  <button type="button" class="seg-btn" data-theme-pref="bee">Bee</button>
+                  <button type="button" class="seg-btn" data-theme-pref="axolotl">Axolotl</button>
                 </div>
               </div>
 
               <div class="ledger-row">
                 <div class="ledger-label">
-                  <span class="ledger-name">Bubble Width</span>
-                  <span class="ledger-help">Range: 260 – 440 px</span>
+                  <span class="ledger-name">Custom Accent Color</span>
+                  <span class="ledger-help">Optional hex override for borders, highlights, and buttons.</span>
+                </div>
+                <div class="ledger-control">
+                  <input type="color" id="chatAccentPicker" class="accent-picker" value="#e8b84b" aria-label="Custom accent color" />
+                  <span class="range-value" id="chatAccentVal">Theme</span>
+                  <button type="button" class="btn btn-ghost" id="btnResetAccent">Reset</button>
+                </div>
+              </div>
+
+              <div class="ledger-row">
+                <div class="ledger-label">
+                  <span class="ledger-name">Chat Sizing Mode</span>
+                  <span class="ledger-help">Adaptive grows smoothly up to max height before scrolling internally.</span>
+                </div>
+                <div class="segmented" id="bubbleDensitySeg">
+                  <button type="button" class="seg-btn" data-density="compact">Compact</button>
+                  <button type="button" class="seg-btn active" data-density="adaptive">Adaptive</button>
+                  <button type="button" class="seg-btn" data-density="expanded">Expanded</button>
+                </div>
+              </div>
+
+              <div class="ledger-row" style="flex-direction:column;align-items:stretch;gap:8px;">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
+                  <div class="ledger-label">
+                    <span class="ledger-name">Bubble Width</span>
+                    <span class="ledger-help">Range: 280 – 460 px</span>
+                  </div>
+                  <div class="slider-wrap">
+                    <input type="range" class="range" id="bubbleWidthSlider" min="280" max="460" value="368" />
+                    <span class="range-value" id="bubbleWidthVal">368 px</span>
+                  </div>
+                </div>
+                <div class="segmented" style="align-self:flex-end;" id="widthPresetSeg">
+                  <button type="button" class="seg-btn" data-width="320">320</button>
+                  <button type="button" class="seg-btn active" data-width="368">368</button>
+                  <button type="button" class="seg-btn" data-width="430">430</button>
+                </div>
+              </div>
+
+              <div class="ledger-row">
+                <div class="ledger-label">
+                  <span class="ledger-name">Max Adaptive Height</span>
+                  <span class="ledger-help">Range: 300 – 720 px</span>
                 </div>
                 <div class="slider-wrap">
-                  <input type="range" class="range" id="bubbleWidthSlider" min="260" max="440" value="320" />
-                  <span class="range-value" id="bubbleWidthVal">320 px</span>
+                  <input type="range" class="range" id="chatMaxHeightSlider" min="300" max="720" step="20" value="480" />
+                  <span class="range-value" id="chatMaxHeightVal">480 px</span>
                 </div>
               </div>
 
@@ -381,15 +426,62 @@
                   <span class="ledger-help">Range: 72% – 100%</span>
                 </div>
                 <div class="slider-wrap">
-                  <input type="range" class="range" id="bubbleOpacitySlider" min="0.72" max="1" step="0.02" value="0.94" />
-                  <span class="range-value" id="bubbleOpacityVal">94%</span>
+                  <input type="range" class="range" id="bubbleOpacitySlider" min="0.72" max="1" step="0.02" value="0.95" />
+                  <span class="range-value" id="bubbleOpacityVal">95%</span>
+                </div>
+              </div>
+
+              <div class="ledger-row">
+                <div class="ledger-label">
+                  <span class="ledger-name">Border Radius</span>
+                  <span class="ledger-help">Corner roundness (8 – 22 px)</span>
+                </div>
+                <div class="slider-wrap">
+                  <input type="range" class="range" id="chatRadiusSlider" min="8" max="22" step="1" value="14" />
+                  <span class="range-value" id="chatRadiusVal">14 px</span>
+                </div>
+              </div>
+
+              <div class="ledger-row">
+                <div class="ledger-label">
+                  <span class="ledger-name">Shadow Intensity</span>
+                  <span class="ledger-help">Controls floating elevation depth around the bubble.</span>
+                </div>
+                <div class="segmented" id="chatShadowSeg">
+                  <button type="button" class="seg-btn" data-shadow="subtle">Subtle</button>
+                  <button type="button" class="seg-btn active" data-shadow="medium">Medium</button>
+                  <button type="button" class="seg-btn" data-shadow="strong">Strong</button>
+                </div>
+              </div>
+
+              <div class="ledger-row">
+                <div class="ledger-label">
+                  <span class="ledger-name">Connector Style</span>
+                  <span class="ledger-help">Speech bubble pointer attached to your companion.</span>
+                </div>
+                <div class="segmented" id="chatConnectorSeg">
+                  <button type="button" class="seg-btn active" data-connector="curved">Curved</button>
+                  <button type="button" class="seg-btn" data-connector="minimal">Minimal</button>
+                  <button type="button" class="seg-btn" data-connector="hidden">Hidden</button>
+                </div>
+              </div>
+
+              <div class="ledger-row">
+                <div class="ledger-label">
+                  <span class="ledger-name">Message Spacing</span>
+                  <span class="ledger-help">Vertical breathing room between messages.</span>
+                </div>
+                <div class="segmented" id="chatSpacingSeg">
+                  <button type="button" class="seg-btn" data-spacing="compact">Compact</button>
+                  <button type="button" class="seg-btn active" data-spacing="comfortable">Comfortable</button>
+                  <button type="button" class="seg-btn" data-spacing="relaxed">Relaxed</button>
                 </div>
               </div>
 
               <div class="ledger-row">
                 <div class="ledger-label">
                   <span class="ledger-name">Bubble Placement</span>
-                  <span class="ledger-help">Preferred side relative to the desktop Bee.</span>
+                  <span class="ledger-help">Preferred side relative to the desktop companion.</span>
                 </div>
                 <div class="segmented" id="bubblePlacementSeg">
                   <button type="button" class="seg-btn active" data-place="auto">Auto</button>
@@ -397,6 +489,22 @@
                   <button type="button" class="seg-btn" data-place="right">Right</button>
                   <button type="button" class="seg-btn" data-place="top">Top</button>
                 </div>
+              </div>
+
+              <div class="ledger-row">
+                <div class="ledger-label">
+                  <span class="ledger-name">Chat Transitions</span>
+                  <span class="ledger-help">Smooth fade and sizing animations when opening or resizing.</span>
+                </div>
+                <button type="button" class="toggle" id="togChatTransitions" role="switch" aria-checked="true" aria-label="Chat transitions"></button>
+              </div>
+
+              <div class="ledger-row">
+                <div class="ledger-label">
+                  <span class="ledger-name">Reduce Motion (Chat)</span>
+                  <span class="ledger-help">Minimizes motion inside the floating chat bubble.</span>
+                </div>
+                <button type="button" class="toggle" id="togChatReduceMotion" role="switch" aria-checked="false" aria-label="Reduce motion in chat"></button>
               </div>
             </div>
           </div>
