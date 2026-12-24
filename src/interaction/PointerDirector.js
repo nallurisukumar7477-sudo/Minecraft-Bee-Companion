@@ -171,4 +171,14 @@ export class PointerDirector {
       c.attention = this.attention;
     } else c.attention = null;
   }
+
+  /** Resets any stale hover/drag state after an external overlay (e.g., Screen Scan) closes. */
+  resetHoverState() {
+    this.press = null;
+    this.drag = null;
+    this.pointer = null;
+    this.over = false;
+    document.body.classList.remove('grab');
+    this.host?.setPointerOver(false);
+  }
 }

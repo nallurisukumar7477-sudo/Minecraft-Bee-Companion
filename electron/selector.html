@@ -123,6 +123,8 @@
       const btnConfirm = document.getElementById('btnConfirm');
 
       let dragging = false;
+      let confirming = false;
+      let activePointerId = null;
       let startX = 0;
       let startY = 0;
       let rect = null; // { x, y, width, height } in CSS pixels
@@ -172,7 +174,15 @@
         toolbar.style.top = `${top}px`;
       }
 
+      function releaseCapture() {
+        if (activePointerId !== null) {
+          try { document.documentElement.releasePointerCapture(activePointerId); } catch { /* ignore */ }
+          activePointerId = null;
+        }
+      }
+
       function resetSelection() {
+        releaseCapture();
         dragging = false;
         rect = null;
         selEl.style.display = 'none';
@@ -183,11 +193,18 @@
       }
 
       function cancel() {
+        if (confirming) return;
+        releaseCapture();
         api?.cancel?.();
       }
 
       function confirm() {
-        if (!rect || rect.width < 8 || rect.height < 8) return;
+        if (confirming || !rect || rect.width < 8 || rect.height < 8) return;
+        confirming = true;
+        releaseCapture();
+        btnCancel.disabled = true;
+        btnRetake.disabled = true;
+        btnConfirm.disabled = true;
         // Hide overlay chrome immediately before main process captures the live desktop frame.
         selEl.style.display = 'none';
         sizeBadge.style.display = 'none';
@@ -205,9 +222,11 @@
       }
 
       window.addEventListener('pointerdown', (e) => {
-        if (e.button !== 0) return;
+        if (confirming || e.button !== 0) return;
         if (e.target.closest('#toolbar')) return;
         dragging = true;
+        activePointerId = e.pointerId;
+        try { document.documentElement.setPointerCapture(e.pointerId); } catch { /* ignore */ }
         startX = e.clientX;
         startY = e.clientY;
         toolbar.style.display = 'none';
@@ -216,20 +235,24 @@
       });
 
       window.addEventListener('pointermove', (e) => {
-        if (!dragging) return;
+        if (!dragging || confirming) return;
         updateRect(startX, startY, e.clientX, e.clientY);
       });
 
-      window.addEventListener('pointerup', (e) => {
+      const endDrag = (e) => {
         if (!dragging) return;
         dragging = false;
-        updateRect(startX, startY, e.clientX, e.clientY);
+        releaseCapture();
+        if (e) updateRect(startX, startY, e.clientX, e.clientY);
         if (rect && rect.width >= 8 && rect.height >= 8) {
           positionToolbar();
         } else {
           resetSelection();
         }
-      });
+      };
+
+      window.addEventListener('pointerup', endDrag);
+      window.addEventListener('pointercancel', endDrag);
 
       btnCancel.addEventListener('click', (e) => { e.stopPropagation(); cancel(); });
       btnRetake.addEventListener('click', (e) => { e.stopPropagation(); resetSelection(); });

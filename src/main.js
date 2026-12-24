@@ -275,6 +275,10 @@ loop.start();
 
 character.fsm.listeners.add((name) => host?.reportState(name));
 
+host?.onScanFinished?.(() => {
+  director.resetHoverState();
+});
+
 host?.onCommand(({ type, name, surprised, reason, active }) => {
   if (type === 'pause') {
     character.setPaused(reason, Boolean(active));

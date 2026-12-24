@@ -12,6 +12,17 @@ contextBridge.exposeInMainWorld('mobHost', {
   reportState: (name) => ipcRenderer.send('state', name),
   openDashboard: () => ipcRenderer.send('dashboard:open'),
   getShortcutStatus: () => ipcRenderer.invoke('shortcut:get-status'),
+  setShortcut: (accel) => ipcRenderer.invoke('shortcut:set', accel),
+  onShortcutStatus: (fn) => {
+    const handler = (_e, st) => fn(st);
+    ipcRenderer.on('shortcut:status', handler);
+    return () => ipcRenderer.removeListener('shortcut:status', handler);
+  },
+  onScanFinished: (fn) => {
+    const handler = (_e, info) => fn(info);
+    ipcRenderer.on('scan:finished', handler);
+    return () => ipcRenderer.removeListener('scan:finished', handler);
+  },
 });
 
 contextBridge.exposeInMainWorld('scanHost', {

@@ -80,7 +80,7 @@ const VALID_CHAT_SIZE_MODES = new Set(['compact', 'free']);
 const VALID_CHAT_MOTIONS = new Set(['normal', 'reduced']);
 const VALID_CHAT_GLASS = new Set(['frosted', 'balanced', 'solid']);
 const VALID_CHAT_TEXT_SIZES = new Set(['small', 'default', 'large']);
-const VALID_CHAT_THINKING_GLOWS = new Set(['subtle', 'off']);
+const VALID_CHAT_THINKING_GLOWS = new Set(['off', 'subtle', 'medium']);
 const VALID_FULLSCREEN_CORNERS = new Set(['bottom-right', 'top-right']);
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 const file = () => path.join(app.getPath('userData'), 'settings.json');

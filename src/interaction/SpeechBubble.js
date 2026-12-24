@@ -1239,7 +1239,9 @@ export class SpeechBubble {
     this.plusBtn.disabled = on;
     this.clearBtn.disabled = on;
     this.newBtn.disabled = on;
-    this.inputEl.disabled = on;
+    // Keep composer editable while streaming so users can draft a follow-up without losing text.
+    this.inputEl.disabled = false;
+    this.sendBtn.disabled = on;
     this.sendBtn.classList.toggle('hidden', on);
     this.stopBtn.classList.toggle('hidden', !on);
   }

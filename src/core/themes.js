@@ -192,7 +192,8 @@ export function applyChatThemeVars(el, settings = {}) {
   const t = resolveThemeTokens(settings);
   const glass = resolveGlassSurface(settings);
   const fontSize = resolveTextSizePx(settings);
-  const glowPref = settings?.chatThinkingGlow === 'off' ? 'off' : 'subtle';
+  const rawGlow = settings?.chatThinkingGlow;
+  const glowPref = rawGlow === 'off' ? 'off' : (rawGlow === 'medium' ? 'medium' : 'subtle');
   const rawRadius = Number(settings?.chatRadius);
   const radius = Number.isFinite(rawRadius) ? Math.min(22, Math.max(8, Math.round(rawRadius))) : 15;
   const shadow = shadowCssForIntensity(settings?.chatShadow, t.accentRgb);

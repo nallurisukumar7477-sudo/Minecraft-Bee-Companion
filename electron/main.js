@@ -46,7 +46,7 @@ const VALID_CHAT_SIZE_MODES = new Set(['compact', 'free']);
 const VALID_CHAT_MOTIONS = new Set(['normal', 'reduced']);
 const VALID_CHAT_GLASS = new Set(['frosted', 'balanced', 'solid']);
 const VALID_CHAT_TEXT_SIZES = new Set(['small', 'default', 'large']);
-const VALID_CHAT_THINKING_GLOWS = new Set(['subtle', 'off']);
+const VALID_CHAT_THINKING_GLOWS = new Set(['off', 'subtle', 'medium']);
 const VALID_FULLSCREEN_CORNERS = new Set(['bottom-right', 'top-right']);
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
@@ -218,6 +218,28 @@ function getScanConfig() {
   };
 }
 
+const MODIFIER_TOKENS = new Set(['ctrl', 'control', 'cmd', 'command', 'commandorcontrol', 'cmdorctrl', 'alt', 'option', 'altgr', 'shift', 'super', 'meta']);
+
+function validateAccelerator(raw) {
+  const cleaned = String(raw || '').trim();
+  if (!cleaned) return { ok: false, error: 'Please press a shortcut combination.' };
+  const parts = cleaned.split('+').map((p) => p.trim()).filter(Boolean);
+  if (parts.length < 1) return { ok: false, error: 'Invalid shortcut format.' };
+  const nonMods = parts.filter((p) => !MODIFIER_TOKENS.has(p.toLowerCase()));
+  if (nonMods.length === 0) {
+    return { ok: false, error: 'Include at least one non-modifier key (e.g., G, K, Space).' };
+  }
+  return { ok: true, accelerator: parts.join('+') };
+}
+
+function registerShortcutCallback(accel) {
+  return globalShortcut.register(accel, () => {
+    if (win && !win.isDestroyed()) {
+      command('toggle-quick-chat');
+    }
+  });
+}
+
 function syncGlobalShortcut() {
   try {
     if (registeredShortcut) {
@@ -234,34 +256,95 @@ function syncGlobalShortcut() {
     return shortcutStatus;
   }
 
+  const check = validateAccelerator(accel);
+  if (!check.ok) {
+    shortcutStatus = { enabled: true, shortcut: accel, registered: false, error: check.error };
+    sendDashboard('shortcut:status', shortcutStatus);
+    return shortcutStatus;
+  }
+
   try {
-    const ok = globalShortcut.register(accel, () => {
-      if (win && !win.isDestroyed()) {
-        command('toggle-quick-chat');
-      }
-    });
+    const ok = registerShortcutCallback(check.accelerator);
     if (ok) {
-      registeredShortcut = accel;
-      shortcutStatus = { enabled: true, shortcut: accel, registered: true, error: '' };
+      registeredShortcut = check.accelerator;
+      shortcutStatus = { enabled: true, shortcut: check.accelerator, registered: true, error: '' };
     } else {
       shortcutStatus = {
         enabled: true,
-        shortcut: accel,
+        shortcut: check.accelerator,
         registered: false,
-        error: `Could not register "${accel}". Another application may be using it.`,
+        error: `Could not register "${check.accelerator}". Another application or Windows may be using it.`,
       };
     }
   } catch (err) {
     shortcutStatus = {
       enabled: true,
-      shortcut: accel,
+      shortcut: check.accelerator,
       registered: false,
-      error: err?.message || `Invalid shortcut "${accel}".`,
+      error: err?.message || `Invalid shortcut "${check.accelerator}".`,
     };
   }
   sendDashboard('shortcut:status', shortcutStatus);
   return shortcutStatus;
 }
+
+/** Atomically validates and registers a new shortcut; rolls back to the previous working shortcut on failure. */
+function trySetShortcut(rawAccel) {
+  const check = validateAccelerator(rawAccel);
+  if (!check.ok) {
+    return { ok: false, error: check.error, status: shortcutStatus };
+  }
+  const nextAccel = check.accelerator;
+  const prevAccel = registeredShortcut || settings.quickChatShortcut || 'Alt+G';
+  const wasRegistered = Boolean(registeredShortcut);
+
+  if (wasRegistered && registeredShortcut.toLowerCase() === nextAccel.toLowerCase()) {
+    return { ok: true, status: shortcutStatus };
+  }
+
+  try {
+    if (registeredShortcut) {
+      globalShortcut.unregister(registeredShortcut);
+      registeredShortcut = '';
+    }
+  } catch { /* ignore */ }
+
+  let registered = false;
+  let errMsg = '';
+  try {
+    registered = registerShortcutCallback(nextAccel);
+    if (!registered) {
+      errMsg = `Could not register "${nextAccel}". It may be reserved by Windows or used by another app.`;
+    }
+  } catch (err) {
+    errMsg = err?.message || `Invalid shortcut "${nextAccel}".`;
+  }
+
+  if (!registered) {
+    if (wasRegistered && prevAccel) {
+      try {
+        if (registerShortcutCallback(prevAccel)) {
+          registeredShortcut = prevAccel;
+          shortcutStatus = { enabled: settings.quickChatEnabled !== false, shortcut: prevAccel, registered: true, error: '' };
+        }
+      } catch { /* ignore */ }
+    }
+    sendDashboard('shortcut:status', shortcutStatus);
+    return { ok: false, error: errMsg, status: shortcutStatus };
+  }
+
+  registeredShortcut = nextAccel;
+  settings.quickChatShortcut = nextAccel;
+  saveSettings(settings);
+  shortcutStatus = { enabled: settings.quickChatEnabled !== false, shortcut: nextAccel, registered: true, error: '' };
+  send('settings', settings);
+  sendDashboard('settings', settings);
+  sendDashboard('shortcut:status', shortcutStatus);
+  buildTray();
+  return { ok: true, status: shortcutStatus };
+}
+
+ipcMain.handle('shortcut:set', (_e, accel) => trySetShortcut(accel));
 
 function applySettings(patch) {
   Object.assign(settings, patch);
@@ -596,14 +679,30 @@ ipcMain.handle('scan:api:test', (_e, params = {}) => testApiConnection({
 ipcMain.handle('scan:capture-memory', async () => captureToMemory());
 
 ipcMain.handle('scan:select-region', async () => {
-  const result = await selectScreenRegion({ overlayWin: win });
-  if (!result || result.cancelled) return { cancelled: true };
-  const meta = setMemoryCapture(result, { resetHistory: false });
-  return {
-    cancelled: false,
-    dataUrl: result.dataUrl,
-    ...meta,
-  };
+  let result = null;
+  try {
+    result = await selectScreenRegion({ overlayWin: win });
+    if (!result || result.cancelled) {
+      return { cancelled: true, error: result?.error || '' };
+    }
+    const meta = setMemoryCapture(result, { resetHistory: false });
+    return {
+      cancelled: false,
+      dataUrl: result.dataUrl,
+      ...meta,
+    };
+  } catch (err) {
+    return { cancelled: true, error: err?.message || 'Screen capture failed.' };
+  } finally {
+    // Guaranteed recovery on every exit path so the companion never stays stuck or uninteractive.
+    if (win && !win.isDestroyed()) {
+      try { win.setOpacity(1); } catch { /* ignore */ }
+      try { if (!win.isVisible()) win.showInactive(); } catch { /* ignore */ }
+      try { win.setIgnoreMouseEvents(true, { forward: true }); } catch { /* ignore */ }
+      try { if (win.isFocusable()) win.setFocusable(false); } catch { /* ignore */ }
+      send('scan:finished', { cancelled: !result || Boolean(result.cancelled), error: result?.error || '' });
+    }
+  }
 });
 
 ipcMain.handle('scan:attach-image', async (_e, payload = {}) => {

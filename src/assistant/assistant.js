@@ -1035,6 +1035,124 @@ import {
       el.style.color = '#fca5a5';
     }
   }
+  // Keyboard shortcut recorder (supports Ctrl, Alt, Shift, Super/Windows + non-modifier key)
+  let recordingShortcut = false;
+  let pendingShortcut = '';
+
+  function formatKeyEventToAccelerator(e) {
+    const mods = [];
+    if (e.ctrlKey) mods.push('Ctrl');
+    if (e.altKey) mods.push('Alt');
+    if (e.shiftKey) mods.push('Shift');
+    if (e.metaKey) mods.push('Super');
+
+    const k = e.key;
+    const modOnly = new Set(['Control', 'Alt', 'Shift', 'Meta', 'OS', 'AltGraph']);
+    if (modOnly.has(k)) {
+      return { valid: false, preview: mods.length ? `${mods.join('+')}+…` : '' };
+    }
+
+    let keyName = k;
+    if (k === ' ') keyName = 'Space';
+    else if (k === 'ArrowUp') keyName = 'Up';
+    else if (k === 'ArrowDown') keyName = 'Down';
+    else if (k === 'ArrowLeft') keyName = 'Left';
+    else if (k === 'ArrowRight') keyName = 'Right';
+    else if (k === '+') keyName = 'Plus';
+    else if (k.length === 1) keyName = k.toUpperCase();
+
+    if (mods.length === 0 && keyName.length === 1 && /^[A-Z0-9]$/.test(keyName)) {
+      // Discourage bare single-letter global hotkeys that steal normal typing.
+      return { valid: false, preview: keyName, error: 'Add a modifier key (Ctrl, Alt, Shift, or Windows/Super).' };
+    }
+    const accel = [...mods, keyName].join('+');
+    return { valid: true, accelerator: accel, preview: accel };
+  }
+
+  function setRecordingUi(on) {
+    recordingShortcut = Boolean(on);
+    const input = document.getElementById('quickChatShortcutInput');
+    const btnRec = document.getElementById('btnRecordShortcut');
+    const btnSave = document.getElementById('btnSaveShortcut');
+    const btnCancel = document.getElementById('btnCancelShortcut');
+    const hint = document.getElementById('shortcutRecordHint');
+    if (btnRec) btnRec.classList.toggle('hidden', recordingShortcut);
+    if (btnSave) btnSave.classList.toggle('hidden', !recordingShortcut);
+    if (btnCancel) btnCancel.classList.toggle('hidden', !recordingShortcut);
+    if (hint) hint.classList.toggle('hidden', !recordingShortcut);
+    if (input) {
+      input.style.borderColor = recordingShortcut ? 'var(--accent, #e8b84b)' : '';
+      if (!recordingShortcut) {
+        input.value = state.settings.quickChatShortcut || 'Alt+G';
+        pendingShortcut = '';
+      } else {
+        pendingShortcut = '';
+        input.value = 'Press keys…';
+        input.focus();
+      }
+    }
+  }
+
+  function onShortcutKeyDown(e) {
+    if (!recordingShortcut) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.key === 'Escape') {
+      setRecordingUi(false);
+      return;
+    }
+    const res = formatKeyEventToAccelerator(e);
+    const input = document.getElementById('quickChatShortcutInput');
+    const hint = document.getElementById('shortcutRecordHint');
+    if (res.valid) {
+      pendingShortcut = res.accelerator;
+      if (input) input.value = res.accelerator;
+      if (hint) hint.textContent = `Detected: ${res.accelerator} — click Save to register and apply.`;
+    } else {
+      pendingShortcut = '';
+      if (input && res.preview) input.value = res.preview;
+      if (hint) hint.textContent = res.error || 'Press at least one non-modifier key (e.g., G, K, Space).';
+    }
+  }
+
+  window.addEventListener('keydown', onShortcutKeyDown, true);
+  window.addEventListener('beforeunload', () => {
+    window.removeEventListener('keydown', onShortcutKeyDown, true);
+  });
+
+  async function applyShortcutValue(accel) {
+    if (mobHost?.setShortcut) {
+      const res = await mobHost.setShortcut(accel);
+      if (res?.status) syncShortcutStatusUi(res.status);
+      if (res?.ok) {
+        state.settings.quickChatShortcut = res.status?.shortcut || accel;
+        setRecordingUi(false);
+        showToast('Shortcut registered', `Press ${state.settings.quickChatShortcut} to toggle Quick Chat.`, 'ok');
+      } else {
+        const hint = document.getElementById('shortcutRecordHint');
+        if (hint && recordingShortcut) hint.textContent = res?.error || 'Could not register shortcut. Previous shortcut kept.';
+        showToast('Shortcut conflict', res?.error || 'Could not register shortcut. Previous shortcut kept.', 'err');
+      }
+      return;
+    }
+    // Browser preview fallback
+    state.settings.quickChatShortcut = accel;
+    setRecordingUi(false);
+  }
+
+  document.getElementById('btnRecordShortcut')?.addEventListener('click', () => setRecordingUi(true));
+  document.getElementById('btnCancelShortcut')?.addEventListener('click', () => setRecordingUi(false));
+  document.getElementById('btnSaveShortcut')?.addEventListener('click', async () => {
+    if (!pendingShortcut) {
+      showToast('No shortcut recorded', 'Press a modifier + key combination first.', 'err');
+      return;
+    }
+    await applyShortcutValue(pendingShortcut);
+  });
+  document.getElementById('btnResetShortcut')?.addEventListener('click', async () => {
+    await applyShortcutValue('Alt+G');
+  });
+
   document.getElementById('togQuickChatEnabled')?.addEventListener('click', async () => {
     const next = !(state.settings.quickChatEnabled !== false);
     state.settings.quickChatEnabled = next;
@@ -1042,17 +1160,6 @@ import {
     if (mobHost?.saveSettings) await mobHost.saveSettings({ quickChatEnabled: next });
     else mobHost?.setSettings?.({ quickChatEnabled: next });
     if (mobHost?.getShortcutStatus) syncShortcutStatusUi(await mobHost.getShortcutStatus());
-  });
-  document.getElementById('btnApplyShortcut')?.addEventListener('click', async () => {
-    const val = (document.getElementById('quickChatShortcutInput')?.value || '').trim() || 'Alt+G';
-    state.settings.quickChatShortcut = val;
-    if (mobHost?.saveSettings) await mobHost.saveSettings({ quickChatShortcut: val });
-    else mobHost?.setSettings?.({ quickChatShortcut: val });
-    if (mobHost?.getShortcutStatus) {
-      const st = await mobHost.getShortcutStatus();
-      syncShortcutStatusUi(st);
-      showToast(st.registered ? 'Shortcut registered' : 'Shortcut conflict', st.registered ? `Press ${st.shortcut} to toggle Quick Chat.` : (st.error || 'Try another shortcut.'), st.registered ? 'ok' : 'err');
-    }
   });
   document.getElementById('togFullscreenAnim')?.addEventListener('click', async () => {
     const next = !(state.settings.fullscreenBeeAnimation !== false);
@@ -1070,6 +1177,7 @@ import {
       else mobHost?.setSettings?.({ fullscreenBeeCorner: corner });
     });
   });
+  mobHost?.onShortcutStatus?.(syncShortcutStatusUi);
   mobHost?.getShortcutStatus?.().then(syncShortcutStatusUi).catch(() => {});
 
   document.getElementById('btnSaveAppearance').addEventListener('click', (e) => saveAppearanceChanges(e.currentTarget));
