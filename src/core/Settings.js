@@ -52,6 +52,11 @@ export const DEFAULTS = {
   chatThinkingGlow: 'subtle',
   userName: '',
   onboardingCompleted: false,
+  quickChatEnabled: true,
+  quickChatShortcut: 'Alt+G',
+  quickChatLocalModel: '',
+  fullscreenBeeAnimation: true,
+  fullscreenBeeCorner: 'bottom-right',
 };
 
 const STORAGE_KEY = 'minecraft_mob.settings.v1';

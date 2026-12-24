@@ -128,12 +128,48 @@ function renderMarkdownInto(container, markdownText) {
         listTag = '';
       }
     };
+    const splitTableRow = (row) => row.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
+    const isTableSep = (row) => /^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?$/.test(row.trim());
 
-    for (const rawLine of lines) {
-      const line = rawLine.trimEnd();
+    for (let liIdx = 0; liIdx < lines.length; liIdx++) {
+      const line = lines[liIdx].trimEnd();
       const trimmed = line.trim();
       if (!trimmed) {
         flushList();
+        continue;
+      }
+      if (trimmed.includes('|') && liIdx + 1 < lines.length && isTableSep(lines[liIdx + 1])) {
+        flushList();
+        const headers = splitTableRow(trimmed);
+        const wrap = document.createElement('div');
+        wrap.className = 'bee-bubble__table-wrap';
+        const table = document.createElement('table');
+        const thead = document.createElement('thead');
+        const hr = document.createElement('tr');
+        for (const hText of headers) {
+          const th = document.createElement('th');
+          th.innerHTML = renderInlineMarkdown(hText);
+          hr.appendChild(th);
+        }
+        thead.appendChild(hr);
+        table.appendChild(thead);
+        const tbody = document.createElement('tbody');
+        liIdx += 2;
+        while (liIdx < lines.length && lines[liIdx].trim().includes('|')) {
+          const cells = splitTableRow(lines[liIdx]);
+          const tr = document.createElement('tr');
+          for (let ci = 0; ci < headers.length; ci++) {
+            const td = document.createElement('td');
+            td.innerHTML = renderInlineMarkdown(cells[ci] ?? '');
+            tr.appendChild(td);
+          }
+          tbody.appendChild(tr);
+          liIdx++;
+        }
+        liIdx--;
+        table.appendChild(tbody);
+        wrap.appendChild(table);
+        container.appendChild(wrap);
         continue;
       }
       if (/^#{1,4}\s+/.test(trimmed)) {
@@ -192,11 +228,14 @@ function persistSavedChats(chats) {
  * attachments, non-vision warning banner, and local text-only conversation history.
  */
 export class SpeechBubble {
-  constructor({ scanHost, mobHost, settings = {}, onOpenChange = null, parent = document.body }) {
+  constructor({ scanHost, mobHost, settings = {}, onOpenChange = null, onModeChange = null, parent = document.body }) {
     this.scanHost = scanHost ?? null;
     this.mobHost = mobHost ?? null;
     this.settings = settings;
     this.onOpenChange = onOpenChange;
+    this.onModeChange = onModeChange;
+    this.mode = 'companion';
+    this.prevModeBeforeFullscreen = 'companion';
     this.isOpen = false;
     this.busy = false;
     this.menuOpen = false;
@@ -239,6 +278,7 @@ export class SpeechBubble {
     this.el.className = 'bee-bubble';
     this.el.setAttribute('role', 'dialog');
     this.el.setAttribute('aria-label', 'Companion Chat');
+    this.el.dataset.mode = 'companion';
     this.el.dataset.sizeMode = 'compact';
     this.el.dataset.aiState = 'idle';
     this.el.dataset.glow = 'subtle';
@@ -265,6 +305,11 @@ export class SpeechBubble {
                 <path d="M7.5 1.5h3v3M4.5 10.5h-3v-3M10.5 1.5l-3.5 3.5M1.5 10.5L5 7"/>
               </svg>
               <span>Free</span>
+            </button>
+            <button type="button" class="bee-bubble__icon-btn bee-bubble__fs-btn" title="Enter fullscreen chat" aria-label="Enter fullscreen chat" aria-pressed="false">
+              <svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M1.5 4.5v-3h3M10.5 4.5v-3h-3M1.5 7.5v3h3M10.5 7.5v3h-3"/>
+              </svg>
             </button>
             <button type="button" class="bee-bubble__icon-btn bee-bubble__new" title="New chat" aria-label="New chat">＋</button>
             <div class="bee-bubble__menu-wrap">
@@ -363,6 +408,9 @@ export class SpeechBubble {
             <button type="button" class="bee-bubble__mini-btn bee-bubble__mini-btn--primary bee-bubble__welcome-continue">Continue</button>
           </div>
         </div>
+        <div class="bee-bubble__fs-frame" data-corner="bottom-right" aria-hidden="true">
+          <span class="bee-bubble__fs-frame-label">Bee</span>
+        </div>
       </div>
     `;
 
@@ -376,6 +424,9 @@ export class SpeechBubble {
     this.modelMenuEl = this.el.querySelector('.bee-bubble__model-menu');
     this.ctxEl = this.el.querySelector('.bee-bubble__ctx');
     this.freeBtn = this.el.querySelector('.bee-bubble__free-btn');
+    this.fsBtn = this.el.querySelector('.bee-bubble__fs-btn');
+    this.fsFrameEl = this.el.querySelector('.bee-bubble__fs-frame');
+    this.fsFrameLabelEl = this.el.querySelector('.bee-bubble__fs-frame-label');
     this.newBtn = this.el.querySelector('.bee-bubble__new');
     this.moreBtn = this.el.querySelector('.bee-bubble__more');
     this.menuEl = this.el.querySelector('.bee-bubble__menu');
@@ -457,6 +508,7 @@ export class SpeechBubble {
       this.#renderHistoryList();
     });
     this.freeBtn.addEventListener('click', () => this.toggleFreeResize());
+    this.fsBtn.addEventListener('click', () => this.toggleFullscreen());
     this.resetSizeMenuBtn.addEventListener('click', () => {
       this.#setMenuOpen(false);
       this.resetSize();
@@ -508,7 +560,7 @@ export class SpeechBubble {
     this.consentOkBtn.addEventListener('click', () => {
       const req = this.pendingRequest;
       this.#hideConsent(false);
-      if (req) this.#runAnalyze(req.prompt, true, req.attachScreen, req.regenerate);
+      if (req) this.#runAnalyze(req.prompt, true, req.attachScreen, req.regenerate, req.imagePreview || '');
     });
     this.formEl.addEventListener('submit', (e) => {
       e.preventDefault();
@@ -624,7 +676,10 @@ export class SpeechBubble {
         e.stopPropagation();
         if (this.menuOpen) { this.#setMenuOpen(false); return; }
         if (this.plusMenuOpen) { this.#setPlusMenuOpen(false); return; }
+        if (this.modelMenuOpen) { this.#setModelMenuOpen(false); return; }
         if (this.historyOpen) { this.#setHistoryOpen(false); return; }
+        if (this.mode === 'fullscreen') { this.exitFullscreen(); return; }
+        if (this.mode === 'quick') { this.hideQuickChat(); return; }
         this.inputEl.blur();
         this.close();
       } else if (e.key === 'Enter' && !e.shiftKey) {
@@ -923,9 +978,10 @@ export class SpeechBubble {
     this.#autoResizeInput();
 
     if (hasPendingAtt) {
+      const previewUrl = this.pendingAttachment?.dataUrl || '';
       this.pendingAttachment = null;
       this.#syncAttachmentUi();
-      await this.#sendWithCurrentCapture(promptText);
+      await this.#sendWithCurrentCapture(promptText, previewUrl);
       return;
     }
 
@@ -959,6 +1015,12 @@ export class SpeechBubble {
     }
     this.#syncSizeUi();
     this.labelEl.textContent = this.#companionLabel();
+    if (this.fsFrameEl) {
+      this.fsFrameEl.dataset.corner = this.settings?.fullscreenBeeCorner === 'top-right' ? 'top-right' : 'bottom-right';
+    }
+    if (this.fsFrameLabelEl) {
+      this.fsFrameLabelEl.textContent = this.#companionLabel();
+    }
   }
 
   contains(node) {
@@ -1441,7 +1503,16 @@ export class SpeechBubble {
         uw.className = 'bee-bubble__user-wrap';
         const q = document.createElement('div');
         q.className = 'bee-bubble__user';
-        q.textContent = msg.text;
+        if (msg.imagePreview) {
+          const img = document.createElement('img');
+          img.className = 'bee-bubble__user-img';
+          img.src = msg.imagePreview;
+          img.alt = 'Attached screen capture';
+          q.appendChild(img);
+        }
+        const textSpan = document.createElement('span');
+        textSpan.textContent = msg.text;
+        q.appendChild(textSpan);
         uw.appendChild(q);
         if (!this.busy) {
           const editBtn = document.createElement('button');
@@ -1620,7 +1691,22 @@ export class SpeechBubble {
         };
         this.#syncAttachmentUi();
         this.#updateContextBadge();
+        const cfg = await this.#getConfigSafe();
+        if (cfg) this.#updateModeBadge(cfg);
         this.#updateVisionWarning();
+        // Warn clearly if active model is non-vision without silently switching or downloading
+        if (this.#getActiveModelVisionStatus() === 'unsupported') {
+          this.#setError('The selected model does not support images. Switch to a vision-capable model to analyze this capture.');
+          return;
+        }
+        // Auto-submit the live screen analysis directly to the active conversation
+        const typed = this.inputEl.value.trim();
+        const promptText = typed || DEFAULT_REGION_PROMPT;
+        this.inputEl.value = '';
+        this.#autoResizeInput();
+        this.pendingAttachment = null;
+        this.#syncAttachmentUi();
+        await this.#sendWithCurrentCapture(promptText, res.dataUrl);
       } catch (err) {
         this.#setError(err?.message || 'Could not select screen region.');
       }
@@ -1638,7 +1724,7 @@ export class SpeechBubble {
     }
   }
 
-  async #sendWithCurrentCapture(promptText) {
+  async #sendWithCurrentCapture(promptText, imagePreview = '') {
     const cfg = await this.#getConfigSafe();
     this.#updateModeBadge(cfg);
     if (cfg) this.applyAppearance(cfg);
@@ -1654,16 +1740,16 @@ export class SpeechBubble {
         return;
       }
       if (cfg.requireApiConsent !== false) {
-        this.pendingRequest = { prompt: promptText, attachScreen: true, regenerate: false };
+        this.pendingRequest = { prompt: promptText, attachScreen: true, regenerate: false, imagePreview };
         this.consentTextEl.textContent = `Send your selected screen image to external provider ${providerName} (${activeModel})? Image processing may incur provider charges. The capture stays in memory only — no file is saved.`;
         this.consentEl.classList.remove('hidden');
         return;
       }
-      await this.#runAnalyze(promptText, true, true, false);
+      await this.#runAnalyze(promptText, true, true, false, imagePreview);
       return;
     }
 
-    await this.#runAnalyze(promptText, false, true, false);
+    await this.#runAnalyze(promptText, false, true, false, imagePreview);
   }
 
   /** Normal chat or follow-up without requiring a new screenshot. */
@@ -1676,11 +1762,13 @@ export class SpeechBubble {
     await this.#runAnalyze(prompt, isExternal, false, false);
   }
 
-  async #runAnalyze(prompt, confirmed, attachScreen = false, regenerate = false) {
+  async #runAnalyze(prompt, confirmed, attachScreen = false, regenerate = false, imagePreview = '') {
     if (!this.scanHost || this.busy) return;
     if (prompt && !regenerate) {
       this.lastUserPrompt = prompt;
-      this.messages.push({ role: 'user', text: prompt });
+      const userMsg = { role: 'user', text: prompt };
+      if (imagePreview) userMsg.imagePreview = imagePreview;
+      this.messages.push(userMsg);
     } else if (regenerate && this.messages.length > 0 && this.messages[this.messages.length - 1].role === 'bee') {
       this.messages.pop();
     }
@@ -1754,8 +1842,131 @@ export class SpeechBubble {
     }
   }
 
+  #setMode(next) {
+    const prev = this.mode;
+    if (prev === next) return;
+    this.mode = next;
+    this.el.dataset.mode = next;
+    const isFs = next === 'fullscreen';
+    if (this.fsBtn) {
+      this.fsBtn.classList.toggle('is-active', isFs);
+      this.fsBtn.setAttribute('aria-pressed', String(isFs));
+      this.fsBtn.title = isFs ? 'Exit fullscreen chat (Esc)' : 'Enter fullscreen chat';
+      this.fsBtn.setAttribute('aria-label', this.fsBtn.title);
+    }
+    this.positioned = false;
+    this.onModeChange?.(next, prev);
+  }
+
+  toggleFullscreen() {
+    if (!this.isOpen) return;
+    if (this.mode === 'fullscreen') {
+      this.exitFullscreen();
+    } else {
+      this.prevModeBeforeFullscreen = this.mode;
+      this.#setMode('fullscreen');
+      this.mobHost?.setFocusable?.(true);
+      this.inputEl.focus();
+    }
+  }
+
+  exitFullscreen() {
+    if (this.mode !== 'fullscreen') return;
+    const back = this.prevModeBeforeFullscreen === 'quick' ? 'quick' : 'companion';
+    this.#setMode(back);
+  }
+
+  getFullscreenFrameRect() {
+    if (!this.fsFrameEl) return null;
+    const r = this.fsFrameEl.getBoundingClientRect();
+    if (!r.width || !r.height) return null;
+    return {
+      cx: r.left + r.width / 2,
+      cy: r.top + r.height / 2,
+      width: r.width,
+      height: r.height,
+      corner: this.fsFrameEl.dataset.corner || 'bottom-right',
+    };
+  }
+
+  async toggleQuickChat() {
+    if (this.isOpen && this.mode === 'quick') {
+      this.hideQuickChat();
+      return;
+    }
+    this.applyAppearance(this.settings);
+    const wasOpen = this.isOpen;
+    const prev = this.mode;
+    this.isOpen = true;
+    this.el.classList.add('open');
+    this.#setMenuOpen(false);
+    this.#setPlusMenuOpen(false);
+    this.#setHistoryOpen(false);
+    this.#setModelMenuOpen(false);
+    this.#setError('');
+    this.consentEl.classList.add('hidden');
+    this.labelEl.textContent = this.#companionLabel();
+    this.mode = 'quick';
+    this.el.dataset.mode = 'quick';
+    if (this.fsBtn) {
+      this.fsBtn.classList.remove('is-active');
+      this.fsBtn.setAttribute('aria-pressed', 'false');
+    }
+    this.positioned = false;
+    if (!wasOpen) this.onOpenChange?.(true);
+    this.onModeChange?.('quick', prev);
+
+    const cfg = await this.#getConfigSafe();
+    this.#updateModeBadge(cfg);
+    if (cfg) this.applyAppearance(cfg);
+
+    if (!this.settings.onboardingCompleted) {
+      this.welcomeOpen = true;
+      this.welcomeEl.classList.remove('hidden');
+      this.welcomeInputEl.value = this.settings.userName || '';
+      this.mobHost?.setFocusable?.(true);
+      this.welcomeInputEl.focus();
+      return;
+    }
+    this.welcomeOpen = false;
+    this.welcomeEl.classList.add('hidden');
+    if (this.messages.length === 0) this.#showGreeting();
+    this.mobHost?.setFocusable?.(true);
+    setTimeout(() => this.inputEl.focus(), 40);
+  }
+
+  hideQuickChat() {
+    if (!this.isOpen) return;
+    this.#saveActiveChat();
+    if (this.blurReleaseTimer) {
+      clearTimeout(this.blurReleaseTimer);
+      this.blurReleaseTimer = null;
+    }
+    const prev = this.mode;
+    this.composerFocused = false;
+    this.isOpen = false;
+    this.positioned = false;
+    this.resizing = false;
+    this.#setMenuOpen(false);
+    this.#setPlusMenuOpen(false);
+    this.#setHistoryOpen(false);
+    this.#setModelMenuOpen(false);
+    this.el.classList.remove('open', 'is-resizing', 'is-dragover');
+    this.inputEl.blur();
+    this.mobHost?.setFocusable?.(false);
+    this.mode = 'companion';
+    this.el.dataset.mode = 'companion';
+    this.onModeChange?.('hidden', prev);
+    this.onOpenChange?.(false);
+  }
+
   close() {
     if (!this.isOpen) return;
+    if (this.mode === 'quick') {
+      this.hideQuickChat();
+      return;
+    }
+    const prev = this.mode;
     this.#saveActiveChat();
     if (this.blurReleaseTimer) {
       clearTimeout(this.blurReleaseTimer);
@@ -1769,6 +1980,13 @@ export class SpeechBubble {
     this.isOpen = false;
     this.positioned = false;
     this.resizing = false;
+    this.mode = 'companion';
+    this.prevModeBeforeFullscreen = 'companion';
+    this.el.dataset.mode = 'companion';
+    if (this.fsBtn) {
+      this.fsBtn.classList.remove('is-active');
+      this.fsBtn.setAttribute('aria-pressed', 'false');
+    }
     this.#setMenuOpen(false);
     this.#setPlusMenuOpen(false);
     this.#setHistoryOpen(false);
@@ -1787,14 +2005,27 @@ export class SpeechBubble {
     this.streamingMsgIndex = -1;
     this.lastUserPrompt = '';
     this.contentEl.innerHTML = '';
+    if (prev !== 'companion') this.onModeChange?.('companion', prev);
     this.onOpenChange?.(false);
   }
 
   /** Positions the Smoked Glass floating panel and subtle attached curved pointer toward the companion. */
   updatePosition(dt, petX, petTopY, petBottomY, petHalfW, viewW, viewH) {
     if (!this.isOpen || this.resizing) return;
+    if (this.mode === 'fullscreen') {
+      this.el.style.transform = 'translate3d(20px, 20px, 0)';
+      if (this.pointerEl) this.pointerEl.dataset.side = 'hidden';
+      return;
+    }
     const w = this.el.offsetWidth || this.customW || DEFAULT_CHAT_W;
     const h = this.el.offsetHeight || this.customH || DEFAULT_CHAT_H;
+    if (this.mode === 'quick') {
+      const qx = Math.round(Math.max(MARGIN, (viewW - w) / 2));
+      const qy = Math.round(Math.max(MARGIN, (viewH - h) / 2));
+      this.el.style.transform = `translate3d(${qx}px, ${qy}px, 0)`;
+      if (this.pointerEl) this.pointerEl.dataset.side = 'hidden';
+      return;
+    }
     const petMidY = (petTopY + petBottomY) / 2;
 
     let targetX;

@@ -13,18 +13,173 @@ const host = window.mobHost ?? null;
 const scanHost = window.scanHost ?? null;
 const { settings, save } = await connectSettings();
 
-const stage = new Stage(document.getElementById('app'));
+const appEl = document.getElementById('app');
+const stage = new Stage(appEl);
 const screen = new ScreenSpace(stage);
 
 let mobName = MOBS[settings.mob] ? settings.mob : 'bee';
 const character = new Character({ mob: createMob(mobName), scene: stage.scene, settings });
 stage.scene.add(character.mob.root);
 
+// Real 3D companion flight state (reuses the single existing companion & loop)
+const flight = {
+  phase: 'desktop', // 'desktop' | 'to-corner' | 'parked' | 'to-desktop'
+  t: 0,
+  duration: 0.48,
+  saved: null, // { x, lift, facing, scale }
+  from: null,  // { x, y, scale }
+  ctrl: null,  // { x, y }
+  to: null,    // { x, y, scale }
+};
+
+function easeInOutCubic(p) {
+  return p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+}
+
+function isReducedMotion() {
+  return settings.chatMotion === 'reduced' || Boolean(settings.chatReduceMotion)
+    || Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+}
+
+function getCornerTarget() {
+  const rect = bubble.getFullscreenFrameRect();
+  if (!rect) return null;
+  const targetScale = screen.scaleForPixels(Math.min(settings.petSize || 110, Math.round(rect.width * 0.72)));
+  const wx = screen.toWorldX(rect.cx);
+  const wy = screen.toWorldY(rect.cy) - (character.mob.height * targetScale * 0.5);
+  return { x: wx, y: wy, scale: targetScale };
+}
+
+function beginFlightToCorner() {
+  const { scale, floorY } = character.placement;
+  if (!flight.saved) {
+    flight.saved = {
+      x: character.loco.x,
+      lift: character.lift,
+      facing: character.loco.facing,
+      scale,
+    };
+  }
+  const curX = character.loco.x;
+  const curY = floorY + character.lift;
+  const target = getCornerTarget() || { x: curX, y: curY, scale: scale * 0.7 };
+  flight.from = { x: curX, y: curY, scale };
+  flight.to = target;
+  flight.ctrl = {
+    x: (curX + target.x) * 0.5 + (target.x >= curX ? -0.6 : 0.6),
+    y: Math.max(curY, target.y) + 1.15,
+  };
+  flight.t = 0;
+  flight.duration = (!settings.fullscreenBeeAnimation || isReducedMotion()) ? 0.12 : 0.48;
+  flight.phase = 'to-corner';
+  appEl.classList.remove('is-hidden-for-quick');
+  appEl.classList.add('is-above-fullscreen');
+}
+
+function beginReturnFlight() {
+  if (!flight.saved) {
+    flight.phase = 'desktop';
+    appEl.classList.remove('is-above-fullscreen');
+    return;
+  }
+  const { floorY, minX, maxX, maxLift } = character.placement;
+  const safeX = Math.max(minX, Math.min(maxX, flight.saved.x));
+  const safeLift = Math.max(0, Math.min(maxLift, flight.saved.lift));
+  const curPos = character.mob.root.position;
+  const curScale = character.mob.root.scale.x || flight.saved.scale;
+  const target = { x: safeX, y: floorY + safeLift, scale: flight.saved.scale };
+  flight.from = { x: curPos.x, y: curPos.y, scale: curScale };
+  flight.to = target;
+  flight.ctrl = {
+    x: (curPos.x + target.x) * 0.5,
+    y: Math.max(curPos.y, target.y) + 0.9,
+  };
+  flight.t = 0;
+  flight.duration = (!settings.fullscreenBeeAnimation || isReducedMotion()) ? 0.12 : 0.44;
+  flight.phase = 'to-desktop';
+  character.loco.x = safeX;
+  character.lift = safeLift;
+  character.loco.facing = flight.saved.facing;
+}
+
+function applyFlightOverride(dt, t) {
+  if (flight.phase === 'desktop') return;
+
+  if (flight.phase === 'parked') {
+    const corner = getCornerTarget();
+    if (corner) {
+      const bob = Math.sin(t * 2.2) * 0.04;
+      character.mob.root.position.set(corner.x, corner.y + bob, 0);
+      character.mob.root.scale.setScalar(corner.scale);
+      stage.setShadowStrength(0);
+    }
+    return;
+  }
+
+  // Refresh destination while flying into corner in case window finishes resizing
+  if (flight.phase === 'to-corner') {
+    const liveCorner = getCornerTarget();
+    if (liveCorner) flight.to = liveCorner;
+  }
+
+  flight.t += dt / Math.max(0.05, flight.duration);
+  const p = Math.min(1, flight.t);
+  const e = easeInOutCubic(p);
+  const inv = 1 - e;
+  const x = inv * inv * flight.from.x + 2 * inv * e * flight.ctrl.x + e * e * flight.to.x;
+  const y = inv * inv * flight.from.y + 2 * inv * e * flight.ctrl.y + e * e * flight.to.y;
+  const s = flight.from.scale + (flight.to.scale - flight.from.scale) * e;
+  character.mob.root.position.set(x, y, 0);
+  character.mob.root.scale.setScalar(s);
+  stage.setShadowStrength(0);
+
+  if (p >= 1) {
+    if (flight.phase === 'to-corner') {
+      flight.phase = 'parked';
+    } else if (flight.phase === 'to-desktop') {
+      flight.phase = 'desktop';
+      flight.saved = null;
+      appEl.classList.remove('is-above-fullscreen');
+    }
+  }
+}
+
 const bubble = new SpeechBubble({
   scanHost,
   mobHost: host,
   settings,
   onOpenChange: (open) => character.setPaused('bubble', open),
+  onModeChange: (next, prev) => {
+    if (next === 'quick') {
+      appEl.classList.add('is-hidden-for-quick');
+      appEl.classList.remove('is-above-fullscreen');
+      if (flight.phase !== 'desktop') {
+        flight.phase = 'desktop';
+        flight.saved = null;
+      }
+      return;
+    }
+    if (next === 'hidden') {
+      appEl.classList.remove('is-hidden-for-quick', 'is-above-fullscreen');
+      flight.phase = 'desktop';
+      flight.saved = null;
+      return;
+    }
+    if (next === 'fullscreen') {
+      beginFlightToCorner();
+      return;
+    }
+    if (next === 'companion') {
+      appEl.classList.remove('is-hidden-for-quick');
+      if (prev === 'fullscreen') {
+        beginReturnFlight();
+      } else {
+        flight.phase = 'desktop';
+        flight.saved = null;
+        appEl.classList.remove('is-above-fullscreen');
+      }
+    }
+  },
 });
 const menu = new MobMenu({
   settings,
@@ -88,6 +243,8 @@ function syncBubbleAppearance() {
     settings.chatCustomWidth ?? '',
     settings.chatCustomHeight ?? '',
     settings.chatReduceMotion ?? '',
+    settings.fullscreenBeeCorner ?? '',
+    settings.fullscreenBeeAnimation ?? '',
   ].join('|');
   if (key === lastBubbleAppearanceKey) return;
   lastBubbleAppearanceKey = key;
@@ -111,6 +268,7 @@ const loop = new Loop((dt, t) => {
   director.update(dt);
   character.update(dt, t);
   updateBubble(dt);
+  applyFlightOverride(dt, t);
   stage.render();
 });
 loop.start();
@@ -120,6 +278,8 @@ character.fsm.listeners.add((name) => host?.reportState(name));
 host?.onCommand(({ type, name, surprised, reason, active }) => {
   if (type === 'pause') {
     character.setPaused(reason, Boolean(active));
+  } else if (type === 'toggle-quick-chat') {
+    bubble.toggleQuickChat();
   } else if (type === 'scan') {
     bubble.startScan();
   } else if (type === 'trigger' && name === 'wake' && surprised) {

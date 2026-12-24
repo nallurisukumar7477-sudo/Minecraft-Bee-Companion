@@ -76,6 +76,11 @@ import {
       chatCustomHeight: DEFAULT_CHAT_H,
       userName: '',
       onboardingCompleted: false,
+      quickChatEnabled: true,
+      quickChatShortcut: 'Alt+G',
+      quickChatLocalModel: '',
+      fullscreenBeeAnimation: true,
+      fullscreenBeeCorner: 'bottom-right',
     },
     savedAppearance: null,
     dirtyAppearance: false,
@@ -450,6 +455,14 @@ import {
     if (nameInput && document.activeElement !== nameInput) {
       nameInput.value = s.userName || '';
     }
+    setToggleState('togQuickChatEnabled', s.quickChatEnabled !== false);
+    const scInput = document.getElementById('quickChatShortcutInput');
+    if (scInput && document.activeElement !== scInput) {
+      scInput.value = s.quickChatShortcut || 'Alt+G';
+    }
+    setToggleState('togFullscreenAnim', s.fullscreenBeeAnimation !== false);
+    setSegmentedActive('fsCornerSeg', 'corner', s.fullscreenBeeCorner === 'top-right' ? 'top-right' : 'bottom-right');
+    syncShortcutStatusUi(state.scanConfig?.shortcutStatus);
 
     // Movement controls
     setToggleState('togAutoWalk', s.autoWalk !== false);
@@ -1007,6 +1020,57 @@ import {
     else mobHost?.setSettings?.({ onboardingCompleted: false });
     showToast('Welcome reset', 'Open companion chat to see the welcome screen again.', 'ok');
   });
+
+  function syncShortcutStatusUi(st) {
+    const el = document.getElementById('shortcutStatusText');
+    if (!el || !st) return;
+    if (!st.enabled) {
+      el.textContent = 'Disabled';
+      el.style.color = 'var(--text-muted, #9ca3af)';
+    } else if (st.registered) {
+      el.textContent = `Active (${st.shortcut})`;
+      el.style.color = '#6ee7b7';
+    } else {
+      el.textContent = st.error || `Unavailable (${st.shortcut})`;
+      el.style.color = '#fca5a5';
+    }
+  }
+  document.getElementById('togQuickChatEnabled')?.addEventListener('click', async () => {
+    const next = !(state.settings.quickChatEnabled !== false);
+    state.settings.quickChatEnabled = next;
+    setToggleState('togQuickChatEnabled', next);
+    if (mobHost?.saveSettings) await mobHost.saveSettings({ quickChatEnabled: next });
+    else mobHost?.setSettings?.({ quickChatEnabled: next });
+    if (mobHost?.getShortcutStatus) syncShortcutStatusUi(await mobHost.getShortcutStatus());
+  });
+  document.getElementById('btnApplyShortcut')?.addEventListener('click', async () => {
+    const val = (document.getElementById('quickChatShortcutInput')?.value || '').trim() || 'Alt+G';
+    state.settings.quickChatShortcut = val;
+    if (mobHost?.saveSettings) await mobHost.saveSettings({ quickChatShortcut: val });
+    else mobHost?.setSettings?.({ quickChatShortcut: val });
+    if (mobHost?.getShortcutStatus) {
+      const st = await mobHost.getShortcutStatus();
+      syncShortcutStatusUi(st);
+      showToast(st.registered ? 'Shortcut registered' : 'Shortcut conflict', st.registered ? `Press ${st.shortcut} to toggle Quick Chat.` : (st.error || 'Try another shortcut.'), st.registered ? 'ok' : 'err');
+    }
+  });
+  document.getElementById('togFullscreenAnim')?.addEventListener('click', async () => {
+    const next = !(state.settings.fullscreenBeeAnimation !== false);
+    state.settings.fullscreenBeeAnimation = next;
+    setToggleState('togFullscreenAnim', next);
+    if (mobHost?.saveSettings) await mobHost.saveSettings({ fullscreenBeeAnimation: next });
+    else mobHost?.setSettings?.({ fullscreenBeeAnimation: next });
+  });
+  document.querySelectorAll('#fsCornerSeg .seg-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const corner = btn.dataset.corner;
+      state.settings.fullscreenBeeCorner = corner;
+      setSegmentedActive('fsCornerSeg', 'corner', corner);
+      if (mobHost?.saveSettings) await mobHost.saveSettings({ fullscreenBeeCorner: corner });
+      else mobHost?.setSettings?.({ fullscreenBeeCorner: corner });
+    });
+  });
+  mobHost?.getShortcutStatus?.().then(syncShortcutStatusUi).catch(() => {});
 
   document.getElementById('btnSaveAppearance').addEventListener('click', (e) => saveAppearanceChanges(e.currentTarget));
   document.getElementById('btnSaveAppearanceBar').addEventListener('click', (e) => saveAppearanceChanges(e.currentTarget));

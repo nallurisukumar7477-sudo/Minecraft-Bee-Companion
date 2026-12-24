@@ -1381,6 +1381,130 @@
         opacity: 1;
         color: var(--bee-accent-text);
       }
+      /* Canvas layering for Quick Chat hide & Fullscreen Bee flight */
+      #app canvas {
+        transition: opacity 180ms ease;
+      }
+      #app.is-hidden-for-quick canvas {
+        opacity: 0 !important;
+      }
+      #app.is-above-fullscreen {
+        z-index: 22;
+        pointer-events: none;
+      }
+      /* Markdown tables */
+      .bee-bubble__table-wrap {
+        margin: 8px 0;
+        overflow-x: auto;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 8px;
+      }
+      .bee-bubble__md table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.92em;
+      }
+      .bee-bubble__md th,
+      .bee-bubble__md td {
+        padding: 5px 8px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        text-align: left;
+      }
+      .bee-bubble__md th {
+        background: rgba(255, 255, 255, 0.06);
+        color: var(--bee-accent-text);
+        font-weight: 600;
+      }
+      .bee-bubble__md tr:last-child td {
+        border-bottom: 0;
+      }
+      /* Quick Chat standalone mode (Alt+G) */
+      .bee-bubble[data-mode='quick'] {
+        width: min(440px, calc(100vw - 32px));
+        height: min(500px, calc(100vh - 48px));
+        --bee-shadow: 0 24px 64px rgba(0, 0, 0, 0.62), 0 0 0 1px rgba(var(--bee-accent-rgb), 0.14), 0 1px 0 rgba(255, 255, 255, 0.09) inset;
+      }
+      .bee-bubble[data-mode='quick'] .bee-bubble__pointer,
+      .bee-bubble[data-mode='quick'] .bee-bubble__free-btn,
+      .bee-bubble[data-mode='quick'] .bee-bubble__resize-handle {
+        display: none !important;
+      }
+      /* Fullscreen Immersive Chat mode */
+      .bee-bubble[data-mode='fullscreen'] {
+        width: calc(100vw - 40px);
+        height: calc(100vh - 40px);
+        max-width: calc(100vw - 40px);
+        max-height: calc(100vh - 40px);
+        z-index: 18;
+        --bee-radius: 18px;
+        --bee-shadow: 0 28px 80px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.1), 0 1px 0 rgba(255, 255, 255, 0.08) inset;
+      }
+      .bee-bubble[data-mode='fullscreen'] .bee-bubble__pointer,
+      .bee-bubble[data-mode='fullscreen'] .bee-bubble__free-btn,
+      .bee-bubble[data-mode='fullscreen'] .bee-bubble__resize-handle {
+        display: none !important;
+      }
+      .bee-bubble[data-mode='fullscreen'] .bee-bubble__content {
+        width: 100%;
+        max-width: 820px;
+        margin: 0 auto;
+        padding: 10px 8px 24px;
+      }
+      .bee-bubble[data-mode='fullscreen'] .bee-bubble__ask {
+        padding: 12px max(20px, calc((100% - 820px) / 2)) 16px;
+      }
+      .bee-bubble[data-mode='fullscreen'] .bee-bubble__attach-strip,
+      .bee-bubble[data-mode='fullscreen'] .bee-bubble__vision-warn {
+        margin-left: max(20px, calc((100% - 820px) / 2));
+        margin-right: max(20px, calc((100% - 820px) / 2));
+      }
+      /* Integrated corner companion frame inside Fullscreen Chat */
+      .bee-bubble__fs-frame {
+        display: none;
+        position: absolute;
+        width: 96px;
+        height: 96px;
+        border-radius: 16px;
+        border: 1px solid rgba(var(--bee-accent-rgb), 0.28);
+        background: rgba(14, 15, 20, 0.52);
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+        pointer-events: none;
+        z-index: 4;
+      }
+      .bee-bubble[data-mode='fullscreen'] .bee-bubble__fs-frame {
+        display: block;
+      }
+      .bee-bubble__fs-frame[data-corner='bottom-right'] {
+        right: 20px;
+        bottom: 78px;
+      }
+      .bee-bubble__fs-frame[data-corner='top-right'] {
+        right: 20px;
+        top: 76px;
+      }
+      .bee-bubble__fs-frame-label {
+        position: absolute;
+        bottom: 5px;
+        left: 0;
+        right: 0;
+        text-align: center;
+        font-size: 9px;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: var(--bee-muted);
+        opacity: 0.72;
+      }
+      /* Inline sent image attachment thumbnail inside conversation */
+      .bee-bubble__user-img {
+        display: block;
+        max-width: 180px;
+        max-height: 110px;
+        object-fit: cover;
+        border-radius: 8px;
+        margin-bottom: 5px;
+        border: 1px solid rgba(255, 255, 255, 0.16);
+      }
     </style>
   </head>
   <body>

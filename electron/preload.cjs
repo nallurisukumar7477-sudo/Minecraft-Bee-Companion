@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('mobHost', {
   setFocusable: (on) => ipcRenderer.send('window:focusable', Boolean(on)),
   reportState: (name) => ipcRenderer.send('state', name),
   openDashboard: () => ipcRenderer.send('dashboard:open'),
+  getShortcutStatus: () => ipcRenderer.invoke('shortcut:get-status'),
 });
 
 contextBridge.exposeInMainWorld('scanHost', {

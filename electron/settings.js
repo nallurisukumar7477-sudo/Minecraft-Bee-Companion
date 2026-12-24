@@ -61,6 +61,12 @@ export const DEFAULTS = {
   // Personalization (local only; never sent to AI providers unnecessarily)
   userName: '',
   onboardingCompleted: false,
+  // Quick Chat & Fullscreen controls
+  quickChatEnabled: true,
+  quickChatShortcut: 'Alt+G',
+  quickChatLocalModel: '',
+  fullscreenBeeAnimation: true,
+  fullscreenBeeCorner: 'bottom-right',
 };
 
 const VALID_SCAN_MODES = new Set(['ollama', 'api']);
@@ -75,6 +81,7 @@ const VALID_CHAT_MOTIONS = new Set(['normal', 'reduced']);
 const VALID_CHAT_GLASS = new Set(['frosted', 'balanced', 'solid']);
 const VALID_CHAT_TEXT_SIZES = new Set(['small', 'default', 'large']);
 const VALID_CHAT_THINKING_GLOWS = new Set(['subtle', 'off']);
+const VALID_FULLSCREEN_CORNERS = new Set(['bottom-right', 'top-right']);
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 const file = () => path.join(app.getPath('userData'), 'settings.json');
 
@@ -244,6 +251,25 @@ export function loadSettings() {
   }
   if (typeof settings.onboardingCompleted !== 'boolean') {
     settings.onboardingCompleted = false;
+  }
+  if (typeof settings.quickChatEnabled !== 'boolean') {
+    settings.quickChatEnabled = DEFAULTS.quickChatEnabled;
+  }
+  if (typeof settings.quickChatShortcut !== 'string' || !settings.quickChatShortcut.trim()) {
+    settings.quickChatShortcut = DEFAULTS.quickChatShortcut;
+  } else {
+    settings.quickChatShortcut = settings.quickChatShortcut.trim().slice(0, 40);
+  }
+  if (typeof settings.quickChatLocalModel !== 'string') {
+    settings.quickChatLocalModel = '';
+  } else {
+    settings.quickChatLocalModel = settings.quickChatLocalModel.trim().slice(0, 120);
+  }
+  if (typeof settings.fullscreenBeeAnimation !== 'boolean') {
+    settings.fullscreenBeeAnimation = DEFAULTS.fullscreenBeeAnimation;
+  }
+  if (!VALID_FULLSCREEN_CORNERS.has(settings.fullscreenBeeCorner)) {
+    settings.fullscreenBeeCorner = DEFAULTS.fullscreenBeeCorner;
   }
   return settings;
 }

@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, powerMonitor, screen } from 'electron';
+import { app, BrowserWindow, Menu, Tray, globalShortcut, ipcMain, nativeImage, powerMonitor, screen } from 'electron';
 import { DEFAULTS, MOBS, SIZES, loadSettings, saveSettings } from './settings.js';
 import {
   PROVIDER_META,
@@ -47,6 +47,7 @@ const VALID_CHAT_MOTIONS = new Set(['normal', 'reduced']);
 const VALID_CHAT_GLASS = new Set(['frosted', 'balanced', 'solid']);
 const VALID_CHAT_TEXT_SIZES = new Set(['small', 'default', 'large']);
 const VALID_CHAT_THINKING_GLOWS = new Set(['subtle', 'off']);
+const VALID_FULLSCREEN_CORNERS = new Set(['bottom-right', 'top-right']);
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
 const settings = loadSettings();
@@ -56,6 +57,8 @@ let tray = null;
 let beeState = 'boot';
 let idleSleeping = false;
 let activeScanAbort = null;
+let registeredShortcut = '';
+let shortcutStatus = { enabled: true, shortcut: 'Alt+G', registered: false, error: '' };
 
 if (!app.requestSingleInstanceLock()) {
   console.log('Minecraft Mob is already running (check the menu bar). Quitting this copy.');
@@ -203,16 +206,70 @@ function getScanConfig() {
     chatThinkingGlow: settings.chatThinkingGlow,
     userName: settings.userName || '',
     onboardingCompleted: Boolean(settings.onboardingCompleted),
+    quickChatEnabled: settings.quickChatEnabled !== false,
+    quickChatShortcut: settings.quickChatShortcut || 'Alt+G',
+    quickChatLocalModel: settings.quickChatLocalModel || '',
+    fullscreenBeeAnimation: settings.fullscreenBeeAnimation !== false,
+    fullscreenBeeCorner: settings.fullscreenBeeCorner || 'bottom-right',
+    shortcutStatus,
     ...getApiKeyStatus(activeProvider),
     ...getLastTestStatuses(),
     ...getUsageSummary(),
   };
 }
 
+function syncGlobalShortcut() {
+  try {
+    if (registeredShortcut) {
+      globalShortcut.unregister(registeredShortcut);
+      registeredShortcut = '';
+    }
+  } catch { /* ignore */ }
+
+  const enabled = settings.quickChatEnabled !== false;
+  const accel = String(settings.quickChatShortcut || 'Alt+G').trim();
+  if (!enabled || !accel) {
+    shortcutStatus = { enabled, shortcut: accel, registered: false, error: enabled ? 'No shortcut configured.' : '' };
+    sendDashboard('shortcut:status', shortcutStatus);
+    return shortcutStatus;
+  }
+
+  try {
+    const ok = globalShortcut.register(accel, () => {
+      if (win && !win.isDestroyed()) {
+        command('toggle-quick-chat');
+      }
+    });
+    if (ok) {
+      registeredShortcut = accel;
+      shortcutStatus = { enabled: true, shortcut: accel, registered: true, error: '' };
+    } else {
+      shortcutStatus = {
+        enabled: true,
+        shortcut: accel,
+        registered: false,
+        error: `Could not register "${accel}". Another application may be using it.`,
+      };
+    }
+  } catch (err) {
+    shortcutStatus = {
+      enabled: true,
+      shortcut: accel,
+      registered: false,
+      error: err?.message || `Invalid shortcut "${accel}".`,
+    };
+  }
+  sendDashboard('shortcut:status', shortcutStatus);
+  return shortcutStatus;
+}
+
 function applySettings(patch) {
   Object.assign(settings, patch);
   saveSettings(settings);
   if ('openAtLogin' in patch) app.setLoginItemSettings({ openAtLogin: settings.openAtLogin });
+  if ('quickChatEnabled' in patch || 'quickChatShortcut' in patch) {
+    syncGlobalShortcut();
+  }
   send('settings', settings);
   sendDashboard('settings', settings);
   buildTray();
@@ -230,6 +287,7 @@ function buildTray() {
 
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Open Dashboard', click: () => openDashboardWindow() },
+    { label: `Quick Chat (${settings.quickChatShortcut || 'Alt+G'})`, click: () => command('toggle-quick-chat') },
     { label: 'Screen Scan & Observe', click: () => command('scan') },
     { type: 'separator' },
     { label: asleep ? 'Wake up' : 'Go to sleep', click: () => command('trigger', { name: asleep ? 'wake' : 'sleepy' }) },
@@ -308,6 +366,21 @@ function sanitizeSettingsPatch(patch) {
   }
   if (typeof patch.onboardingCompleted === 'boolean') {
     safe.onboardingCompleted = patch.onboardingCompleted;
+  }
+  if (typeof patch.quickChatEnabled === 'boolean') {
+    safe.quickChatEnabled = patch.quickChatEnabled;
+  }
+  if (typeof patch.quickChatShortcut === 'string') {
+    safe.quickChatShortcut = patch.quickChatShortcut.trim().slice(0, 40);
+  }
+  if (typeof patch.quickChatLocalModel === 'string') {
+    safe.quickChatLocalModel = patch.quickChatLocalModel.trim().slice(0, 120);
+  }
+  if (typeof patch.fullscreenBeeAnimation === 'boolean') {
+    safe.fullscreenBeeAnimation = patch.fullscreenBeeAnimation;
+  }
+  if (VALID_FULLSCREEN_CORNERS.has(patch.fullscreenBeeCorner)) {
+    safe.fullscreenBeeCorner = patch.fullscreenBeeCorner;
   }
   return safe;
 }
@@ -631,15 +704,21 @@ function syncBounds() {
   }
 }
 
+ipcMain.handle('shortcut:get-status', () => shortcutStatus);
+
 app.whenReady().then(() => {
   app.dock?.hide();
   createWindow();
   buildTray();
+  syncGlobalShortcut();
   setInterval(pollIdle, IDLE_POLL_MS);
   screen.on('display-metrics-changed', syncBounds);
   screen.on('display-added', syncBounds);
   screen.on('display-removed', syncBounds);
 });
 
+app.on('will-quit', () => {
+  try { globalShortcut.unregisterAll(); } catch { /* ignore */ }
+});
 app.on('window-all-closed', () => app.quit());
 app.on('second-instance', () => win?.showInactive());

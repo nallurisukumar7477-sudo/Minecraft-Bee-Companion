@@ -427,6 +427,32 @@
                   <button type="button" class="btn btn-ghost" id="btnResetOnboarding">Show Welcome</button>
                 </div>
               </div>
+
+              <div class="ledger-row">
+                <div class="ledger-label">
+                  <span class="ledger-name">Quick Chat Shortcut</span>
+                  <span class="ledger-help">Opens standalone local AI chat from anywhere on Windows. <span id="shortcutStatusText">Checking…</span></span>
+                </div>
+                <div style="display:flex;gap:8px;align-items:center;">
+                  <button type="button" class="toggle" id="togQuickChatEnabled" role="switch" aria-checked="true" aria-label="Enable Quick Chat shortcut"></button>
+                  <input type="text" id="quickChatShortcutInput" maxlength="40" value="Alt+G" placeholder="Alt+G" style="width:110px;height:30px;padding:0 9px;border-radius:7px;border:1px solid var(--border-default);background:var(--bg-input,rgba(255,255,255,0.04));color:var(--text-primary,#f4f0e6);font-size:12px;" />
+                  <button type="button" class="btn" id="btnApplyShortcut">Apply</button>
+                </div>
+              </div>
+
+              <div class="ledger-row">
+                <div class="ledger-label">
+                  <span class="ledger-name">Fullscreen Bee Flight</span>
+                  <span class="ledger-help">Animate the companion flying into the corner frame when entering fullscreen chat.</span>
+                </div>
+                <div style="display:flex;gap:8px;align-items:center;">
+                  <button type="button" class="toggle" id="togFullscreenAnim" role="switch" aria-checked="true" aria-label="Fullscreen bee flight animation"></button>
+                  <div class="segmented" id="fsCornerSeg">
+                    <button type="button" class="seg-btn active" data-corner="bottom-right">Bottom Right</button>
+                    <button type="button" class="seg-btn" data-corner="top-right">Top Right</button>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </section>
