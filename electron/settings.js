@@ -58,6 +58,14 @@ export const DEFAULTS = {
   chatGlass: 'balanced',
   chatTextSize: 'default',
   chatThinkingGlow: 'subtle',
+  chatGlowColor: '',
+  chatBaseTheme: 'dark',
+  chatPreset: 'smoked-charcoal',
+  chatBgOverride: '',
+  chatFgOverride: '',
+  chatPixelPattern: 'auto',
+  chatPixelIntensity: 0.09,
+  chatMessageStyle: 'panels',
   // Personalization (local only; never sent to AI providers unnecessarily)
   userName: '',
   onboardingCompleted: false,
@@ -80,7 +88,11 @@ const VALID_CHAT_SIZE_MODES = new Set(['compact', 'free']);
 const VALID_CHAT_MOTIONS = new Set(['normal', 'reduced']);
 const VALID_CHAT_GLASS = new Set(['frosted', 'balanced', 'solid']);
 const VALID_CHAT_TEXT_SIZES = new Set(['small', 'default', 'large']);
-const VALID_CHAT_THINKING_GLOWS = new Set(['off', 'subtle', 'medium']);
+const VALID_CHAT_THINKING_GLOWS = new Set(['off', 'subtle', 'medium', 'strong']);
+const VALID_BASE_THEMES = new Set(['system', 'dark', 'light']);
+const VALID_THEME_PRESETS = new Set(['smoked-charcoal', 'midnight-graphite', 'warm-slate', 'minimal-paper', 'bee-pixel', 'axolotl-pixel', 'honeycomb-night']);
+const VALID_MESSAGE_STYLES = new Set(['document', 'rows', 'panels']);
+const VALID_PIXEL_MODES = new Set(['auto', 'on', 'off']);
 const VALID_FULLSCREEN_CORNERS = new Set(['bottom-right', 'top-right']);
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 const file = () => path.join(app.getPath('userData'), 'settings.json');

@@ -46,7 +46,11 @@ const VALID_CHAT_SIZE_MODES = new Set(['compact', 'free']);
 const VALID_CHAT_MOTIONS = new Set(['normal', 'reduced']);
 const VALID_CHAT_GLASS = new Set(['frosted', 'balanced', 'solid']);
 const VALID_CHAT_TEXT_SIZES = new Set(['small', 'default', 'large']);
-const VALID_CHAT_THINKING_GLOWS = new Set(['off', 'subtle', 'medium']);
+const VALID_CHAT_THINKING_GLOWS = new Set(['off', 'subtle', 'medium', 'strong']);
+const VALID_BASE_THEMES = new Set(['system', 'dark', 'light']);
+const VALID_THEME_PRESETS = new Set(['smoked-charcoal', 'midnight-graphite', 'warm-slate', 'minimal-paper', 'bee-pixel', 'axolotl-pixel', 'honeycomb-night']);
+const VALID_MESSAGE_STYLES = new Set(['document', 'rows', 'panels']);
+const VALID_PIXEL_MODES = new Set(['auto', 'on', 'off']);
 const VALID_FULLSCREEN_CORNERS = new Set(['bottom-right', 'top-right']);
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
@@ -204,6 +208,14 @@ function getScanConfig() {
     chatGlass: settings.chatGlass,
     chatTextSize: settings.chatTextSize,
     chatThinkingGlow: settings.chatThinkingGlow,
+    chatGlowColor: settings.chatGlowColor || '',
+    chatBaseTheme: settings.chatBaseTheme || 'dark',
+    chatPreset: settings.chatPreset || 'smoked-charcoal',
+    chatBgOverride: settings.chatBgOverride || '',
+    chatFgOverride: settings.chatFgOverride || '',
+    chatPixelPattern: settings.chatPixelPattern || 'auto',
+    chatPixelIntensity: typeof settings.chatPixelIntensity === 'number' ? settings.chatPixelIntensity : 0.09,
+    chatMessageStyle: settings.chatMessageStyle || 'panels',
     userName: settings.userName || '',
     onboardingCompleted: Boolean(settings.onboardingCompleted),
     quickChatEnabled: settings.quickChatEnabled !== false,
@@ -444,6 +456,25 @@ function sanitizeSettingsPatch(patch) {
   if (VALID_CHAT_GLASS.has(patch.chatGlass)) safe.chatGlass = patch.chatGlass;
   if (VALID_CHAT_TEXT_SIZES.has(patch.chatTextSize)) safe.chatTextSize = patch.chatTextSize;
   if (VALID_CHAT_THINKING_GLOWS.has(patch.chatThinkingGlow)) safe.chatThinkingGlow = patch.chatThinkingGlow;
+  if (typeof patch.chatGlowColor === 'string') {
+    const trimmed = patch.chatGlowColor.trim();
+    if (!trimmed || HEX_COLOR_RE.test(trimmed)) safe.chatGlowColor = trimmed;
+  }
+  if (VALID_BASE_THEMES.has(patch.chatBaseTheme)) safe.chatBaseTheme = patch.chatBaseTheme;
+  if (VALID_THEME_PRESETS.has(patch.chatPreset)) safe.chatPreset = patch.chatPreset;
+  if (typeof patch.chatBgOverride === 'string') {
+    const trimmed = patch.chatBgOverride.trim();
+    if (!trimmed || HEX_COLOR_RE.test(trimmed)) safe.chatBgOverride = trimmed;
+  }
+  if (typeof patch.chatFgOverride === 'string') {
+    const trimmed = patch.chatFgOverride.trim();
+    if (!trimmed || HEX_COLOR_RE.test(trimmed)) safe.chatFgOverride = trimmed;
+  }
+  if (VALID_PIXEL_MODES.has(patch.chatPixelPattern)) safe.chatPixelPattern = patch.chatPixelPattern;
+  if (typeof patch.chatPixelIntensity === 'number' && Number.isFinite(patch.chatPixelIntensity)) {
+    safe.chatPixelIntensity = Math.min(0.22, Math.max(0.03, Math.round(patch.chatPixelIntensity * 100) / 100));
+  }
+  if (VALID_MESSAGE_STYLES.has(patch.chatMessageStyle)) safe.chatMessageStyle = patch.chatMessageStyle;
   if (typeof patch.userName === 'string') {
     safe.userName = patch.userName.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 40);
   }

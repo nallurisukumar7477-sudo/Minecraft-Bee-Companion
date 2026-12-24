@@ -40,6 +40,15 @@ import {
     'chatGlass',
     'chatTextSize',
     'chatThinkingGlow',
+    'chatGlowColor',
+    'chatBaseTheme',
+    'chatPreset',
+    'chatAccentOverride',
+    'chatBgOverride',
+    'chatFgOverride',
+    'chatPixelPattern',
+    'chatPixelIntensity',
+    'chatMessageStyle',
     'chatSizeMode',
     'chatMotion',
     'chatCustomWidth',
@@ -450,7 +459,32 @@ import {
     setSegmentedActive('chatTextSizeSeg', 'textSize', s.chatTextSize || 'default');
     setSegmentedActive('chatSizeModeSeg', 'sizeMode', s.chatSizeMode === 'free' ? 'free' : 'compact');
     setSegmentedActive('chatMotionSeg', 'motion', s.chatMotion === 'reduced' ? 'reduced' : 'normal');
-    setSegmentedActive('chatThinkingGlowSeg', 'glow', s.chatThinkingGlow === 'off' ? 'off' : 'subtle');
+    const glowVal = ['off', 'subtle', 'medium', 'strong'].includes(s.chatThinkingGlow) ? s.chatThinkingGlow : 'subtle';
+    setSegmentedActive('chatThinkingGlowSeg', 'glow', glowVal);
+    const glowColorInput = document.getElementById('chatGlowColorInput');
+    if (glowColorInput && document.activeElement !== glowColorInput) {
+      glowColorInput.value = /^#[0-9a-fA-F]{6}$/.test(s.chatGlowColor || '') ? s.chatGlowColor : (s.mob === 'axolotl' ? '#e879a8' : '#e8b84b');
+    }
+    setSegmentedActive('chatBaseThemeSeg', 'baseTheme', ['system', 'dark', 'light'].includes(s.chatBaseTheme) ? s.chatBaseTheme : 'system');
+    const activePreset = s.chatPreset || 'smoked-charcoal';
+    document.querySelectorAll('#themePresetGrid [data-preset]').forEach((btn) => {
+      const isAct = btn.dataset.preset === activePreset;
+      btn.classList.toggle('btn-primary', isAct);
+      btn.setAttribute('aria-pressed', String(isAct));
+    });
+    setSegmentedActive('chatMsgStyleSeg', 'msgStyle', ['document', 'rows', 'panels'].includes(s.chatMessageStyle) ? s.chatMessageStyle : 'document');
+    setSegmentedActive('chatPixelModeSeg', 'pixelMode', ['auto', 'on', 'off'].includes(s.chatPixelPattern) ? s.chatPixelPattern : 'auto');
+    const pxSlider = document.getElementById('chatPixelIntensitySlider');
+    const pxVal = Number.isFinite(Number(s.chatPixelIntensity)) ? Math.min(0.22, Math.max(0.03, Number(s.chatPixelIntensity))) : 0.08;
+    if (pxSlider) pxSlider.value = String(pxVal);
+    const pxValEl = document.getElementById('chatPixelIntensityVal');
+    if (pxValEl) pxValEl.textContent = `${Math.round(pxVal * 100)}%`;
+    const acIn = document.getElementById('chatAccentOverrideInput');
+    if (acIn && document.activeElement !== acIn && /^#[0-9a-fA-F]{6}$/.test(s.chatAccentOverride || '')) acIn.value = s.chatAccentOverride;
+    const bgIn = document.getElementById('chatBgOverrideInput');
+    if (bgIn && document.activeElement !== bgIn && /^#[0-9a-fA-F]{6}$/.test(s.chatBgOverride || '')) bgIn.value = s.chatBgOverride;
+    const fgIn = document.getElementById('chatFgOverrideInput');
+    if (fgIn && document.activeElement !== fgIn && /^#[0-9a-fA-F]{6}$/.test(s.chatFgOverride || '')) fgIn.value = s.chatFgOverride;
     const nameInput = document.getElementById('prefUserNameInput');
     if (nameInput && document.activeElement !== nameInput) {
       nameInput.value = s.userName || '';
@@ -998,6 +1032,78 @@ import {
       state.settings.chatThinkingGlow = btn.dataset.glow;
       renderOverviewAndAppearance();
     });
+  });
+  document.getElementById('chatGlowColorInput')?.addEventListener('input', (e) => {
+    state.settings.chatGlowColor = e.target.value;
+    renderOverviewAndAppearance();
+  });
+  document.getElementById('btnResetGlowColor')?.addEventListener('click', () => {
+    state.settings.chatGlowColor = '';
+    renderOverviewAndAppearance();
+  });
+  document.querySelectorAll('#chatBaseThemeSeg .seg-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.settings.chatBaseTheme = btn.dataset.baseTheme;
+      renderOverviewAndAppearance();
+    });
+  });
+  document.querySelectorAll('#themePresetGrid [data-preset]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.settings.chatPreset = btn.dataset.preset;
+      state.settings.chatAccentOverride = '';
+      state.settings.chatBgOverride = '';
+      state.settings.chatFgOverride = '';
+      renderOverviewAndAppearance();
+    });
+  });
+  document.querySelectorAll('#chatMsgStyleSeg .seg-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.settings.chatMessageStyle = btn.dataset.msgStyle;
+      renderOverviewAndAppearance();
+    });
+  });
+  document.querySelectorAll('#chatPixelModeSeg .seg-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.settings.chatPixelPattern = btn.dataset.pixelMode;
+      renderOverviewAndAppearance();
+    });
+  });
+  document.getElementById('chatPixelIntensitySlider')?.addEventListener('input', (e) => {
+    const val = Math.min(0.22, Math.max(0.03, Number(e.target.value) || 0.08));
+    state.settings.chatPixelIntensity = val;
+    const el = document.getElementById('chatPixelIntensityVal');
+    if (el) el.textContent = `${Math.round(val * 100)}%`;
+  });
+  document.getElementById('chatAccentOverrideInput')?.addEventListener('input', (e) => {
+    state.settings.chatAccentOverride = e.target.value;
+    renderOverviewAndAppearance();
+  });
+  document.getElementById('chatBgOverrideInput')?.addEventListener('input', (e) => {
+    state.settings.chatBgOverride = e.target.value;
+    renderOverviewAndAppearance();
+  });
+  document.getElementById('chatFgOverrideInput')?.addEventListener('input', (e) => {
+    state.settings.chatFgOverride = e.target.value;
+    renderOverviewAndAppearance();
+  });
+  document.getElementById('btnResetCustomColors')?.addEventListener('click', () => {
+    state.settings.chatAccentOverride = '';
+    state.settings.chatBgOverride = '';
+    state.settings.chatFgOverride = '';
+    renderOverviewAndAppearance();
+  });
+  document.getElementById('btnResetThemeStudio')?.addEventListener('click', () => {
+    state.settings.chatBaseTheme = 'system';
+    state.settings.chatPreset = 'smoked-charcoal';
+    state.settings.chatMessageStyle = 'document';
+    state.settings.chatAccentOverride = '';
+    state.settings.chatBgOverride = '';
+    state.settings.chatFgOverride = '';
+    state.settings.chatPixelPattern = 'auto';
+    state.settings.chatPixelIntensity = 0.08;
+    state.settings.chatGlowColor = '';
+    state.settings.chatThinkingGlow = 'subtle';
+    renderOverviewAndAppearance();
   });
 
   const saveUserNameFn = async (val) => {

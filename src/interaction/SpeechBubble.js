@@ -287,8 +287,31 @@ export class SpeechBubble {
         <path d="M11 1C9.5 6.5 1.5 9.5 1.5 12C1.5 14.5 9.5 17.5 11 23Z" fill="currentColor" stroke="inherit" stroke-width="1" stroke-linejoin="round"/>
       </svg>
       <div class="bee-bubble__shell">
+        <aside class="bee-ws-sidebar" aria-label="Workspace navigation">
+          <div class="bee-ws-sb-head">
+            <div class="bee-ws-brand">
+              <span class="bee-ws-brand-dot" aria-hidden="true"></span>
+              <span class="bee-ws-brand-text">Bee Companion</span>
+            </div>
+            <button type="button" class="bee-bubble__icon-btn bee-ws-collapse" title="Collapse sidebar" aria-label="Collapse sidebar">«</button>
+          </div>
+          <button type="button" class="bee-ws-new-btn">＋ <span>New chat</span></button>
+          <input type="text" class="bee-ws-search" placeholder="Search conversations…" aria-label="Search conversations" />
+          <div class="bee-ws-list" role="region" aria-label="Saved conversations"></div>
+          <div class="bee-ws-sb-foot">
+            <button type="button" class="bee-ws-foot-btn bee-ws-act-scan">◎ <span>Screen Scan</span></button>
+            <button type="button" class="bee-ws-foot-btn bee-ws-act-theme">◈ <span>Theme Studio</span></button>
+            <button type="button" class="bee-ws-foot-btn bee-ws-act-settings">⚙ <span>Settings</span></button>
+            <div class="bee-ws-profile">
+              <span>●</span>
+              <strong class="bee-ws-profile-name">Local User</strong>
+            </div>
+          </div>
+        </aside>
+        <div class="bee-ws-main">
         <div class="bee-bubble__head">
           <div class="bee-bubble__title">
+            <button type="button" class="bee-bubble__icon-btn bee-ws-sb-toggle" title="Toggle sidebar" aria-label="Toggle sidebar">☰</button>
             <span class="bee-bubble__dot" aria-hidden="true"></span>
             <span class="bee-bubble__label">Bee</span>
             <button type="button" class="bee-bubble__model-btn" title="Switch AI model" aria-label="Switch AI model" aria-expanded="false">
@@ -411,11 +434,22 @@ export class SpeechBubble {
         <div class="bee-bubble__fs-frame" data-corner="bottom-right" aria-hidden="true">
           <span class="bee-bubble__fs-frame-label">Bee</span>
         </div>
+        </div>
       </div>
     `;
 
     this.pointerEl = this.el.querySelector('.bee-bubble__pointer');
     this.shellEl = this.el.querySelector('.bee-bubble__shell');
+    this.wsSidebarEl = this.el.querySelector('.bee-ws-sidebar');
+    this.wsSbToggleBtn = this.el.querySelector('.bee-ws-sb-toggle');
+    this.wsCollapseBtn = this.el.querySelector('.bee-ws-collapse');
+    this.wsNewBtn = this.el.querySelector('.bee-ws-new-btn');
+    this.wsSearchEl = this.el.querySelector('.bee-ws-search');
+    this.wsListEl = this.el.querySelector('.bee-ws-list');
+    this.wsScanBtn = this.el.querySelector('.bee-ws-act-scan');
+    this.wsThemeBtn = this.el.querySelector('.bee-ws-act-theme');
+    this.wsSettingsBtn = this.el.querySelector('.bee-ws-act-settings');
+    this.wsProfileNameEl = this.el.querySelector('.bee-ws-profile-name');
     this.dotEl = this.el.querySelector('.bee-bubble__dot');
     this.labelEl = this.el.querySelector('.bee-bubble__label');
     this.modelBtn = this.el.querySelector('.bee-bubble__model-btn');
@@ -509,6 +543,25 @@ export class SpeechBubble {
     });
     this.freeBtn.addEventListener('click', () => this.toggleFreeResize());
     this.fsBtn.addEventListener('click', () => this.toggleFullscreen());
+    this.wsSbToggleBtn?.addEventListener('click', () => {
+      this.el.classList.toggle('is-sidebar-collapsed');
+    });
+    this.wsCollapseBtn?.addEventListener('click', () => {
+      this.el.classList.add('is-sidebar-collapsed');
+    });
+    this.wsNewBtn?.addEventListener('click', () => {
+      this.#setMenuOpen(false);
+      this.#setModelMenuOpen(false);
+      this.#setPlusMenuOpen(false);
+      this.#setHistoryOpen(false);
+      this.newChat();
+    });
+    this.wsSearchEl?.addEventListener('input', () => {
+      this.#renderWorkspaceSidebar();
+    });
+    this.wsScanBtn?.addEventListener('click', () => this.scanScreenInChat());
+    this.wsThemeBtn?.addEventListener('click', () => this.mobHost?.openDashboard?.());
+    this.wsSettingsBtn?.addEventListener('click', () => this.mobHost?.openDashboard?.());
     this.resetSizeMenuBtn.addEventListener('click', () => {
       this.#setMenuOpen(false);
       this.resetSize();
@@ -996,7 +1049,6 @@ export class SpeechBubble {
     this.settings = { ...this.settings, ...s };
     applyChatThemeVars(this.el, {
       ...this.settings,
-      chatAccentOverride: '',
       chatRadius: 15,
       chatShadow: 'medium',
       chatSpacing: 'comfortable',
@@ -1015,6 +1067,9 @@ export class SpeechBubble {
     }
     this.#syncSizeUi();
     this.labelEl.textContent = this.#companionLabel();
+    if (this.wsProfileNameEl) {
+      this.wsProfileNameEl.textContent = String(this.settings?.userName || '').trim() || 'Local User';
+    }
     if (this.fsFrameEl) {
       this.fsFrameEl.dataset.corner = this.settings?.fullscreenBeeCorner === 'top-right' ? 'top-right' : 'bottom-right';
     }
@@ -1190,21 +1245,180 @@ export class SpeechBubble {
       row.appendChild(delBtn);
       this.historyListEl.appendChild(row);
     }
+    this.#renderWorkspaceSidebar();
+  }
+
+  #dateBucket(iso) {
+    const d = new Date(iso || Date.now());
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const startOfDay = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    const diffDays = Math.round((startOfToday - startOfDay) / 86_400_000);
+    if (diffDays <= 0) return 'Today';
+    if (diffDays === 1) return 'Yesterday';
+    if (diffDays <= 7) return 'Previous 7 days';
+    return 'Older';
+  }
+
+  #renderWorkspaceSidebar() {
+    if (!this.wsListEl) return;
+    this.wsListEl.innerHTML = '';
+    const q = (this.wsSearchEl?.value || '').trim().toLowerCase();
+    const filtered = this.savedChats.filter((c) => {
+      if (!q) return true;
+      if ((c.title || '').toLowerCase().includes(q)) return true;
+      return c.messages.some((m) => (m.text || m.observation?.reply || '').toLowerCase().includes(q));
+    });
+
+    if (filtered.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'bee-bubble__model-empty';
+      empty.textContent = q ? 'No matching conversations.' : 'No saved conversations yet.';
+      this.wsListEl.appendChild(empty);
+      return;
+    }
+
+    const pinned = filtered.filter((c) => c.pinned)
+      .sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
+    const unpinned = filtered.filter((c) => !c.pinned)
+      .sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
+
+    const appendGroup = (label, items) => {
+      if (!items.length) return;
+      const lbl = document.createElement('div');
+      lbl.className = 'bee-ws-group-label';
+      lbl.textContent = label;
+      this.wsListEl.appendChild(lbl);
+      for (const chat of items) {
+        const row = document.createElement('div');
+        row.className = `bee-ws-chat-row${chat.id === this.activeChatId ? ' is-active' : ''}`;
+        const title = document.createElement('div');
+        title.className = 'bee-ws-chat-title';
+        title.textContent = chat.title || 'Conversation';
+        row.appendChild(title);
+
+        const acts = document.createElement('div');
+        acts.className = 'bee-ws-chat-acts';
+
+        const pinBtn = document.createElement('button');
+        pinBtn.type = 'button';
+        pinBtn.className = 'bee-bubble__history-act';
+        pinBtn.title = chat.pinned ? 'Unpin' : 'Pin';
+        pinBtn.textContent = chat.pinned ? '★' : '☆';
+        pinBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          chat.pinned = !chat.pinned;
+          persistSavedChats(this.savedChats);
+          this.#renderHistoryList();
+        });
+
+        const renBtn = document.createElement('button');
+        renBtn.type = 'button';
+        renBtn.className = 'bee-bubble__history-act';
+        renBtn.title = 'Rename';
+        renBtn.textContent = '✎';
+        renBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const next = window.prompt('Rename conversation:', chat.title || '');
+          if (next && next.trim()) {
+            chat.title = next.trim().slice(0, 60);
+            persistSavedChats(this.savedChats);
+            this.#renderHistoryList();
+          }
+        });
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'bee-bubble__history-act';
+        delBtn.title = 'Delete';
+        delBtn.textContent = '✕';
+        delBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (delBtn.dataset.confirm !== '1') {
+            delBtn.dataset.confirm = '1';
+            delBtn.textContent = 'Del?';
+            setTimeout(() => {
+              if (delBtn.isConnected) {
+                delBtn.dataset.confirm = '';
+                delBtn.textContent = '✕';
+              }
+            }, 2600);
+            return;
+          }
+          this.savedChats = this.savedChats.filter((c) => c.id !== chat.id);
+          if (this.activeChatId === chat.id) {
+            this.activeChatId = null;
+            this.#showGreeting();
+          }
+          persistSavedChats(this.savedChats);
+          this.#renderHistoryList();
+        });
+
+        acts.appendChild(pinBtn);
+        acts.appendChild(renBtn);
+        acts.appendChild(delBtn);
+        row.appendChild(acts);
+
+        row.addEventListener('click', () => {
+          this.#saveActiveChat();
+          this.activeChatId = chat.id;
+          this.messages = chat.messages.map((m) => ({ ...m }));
+          this.lastUserPrompt = [...this.messages].reverse().find((m) => m.role === 'user')?.text || '';
+          this.hasCapture = false;
+          this.pendingAttachment = null;
+          this.scanHost?.clearMemory?.();
+          this.#syncAttachmentUi();
+          this.#updateContextBadge();
+          this.#updateVisionWarning();
+          this.#renderMessages(true);
+          this.#renderWorkspaceSidebar();
+        });
+
+        this.wsListEl.appendChild(row);
+      }
+    };
+
+    appendGroup('Pinned', pinned);
+    const buckets = new Map([['Today', []], ['Yesterday', []], ['Previous 7 days', []], ['Older', []]]);
+    for (const chat of unpinned) {
+      buckets.get(this.#dateBucket(chat.updatedAt)).push(chat);
+    }
+    for (const [label, items] of buckets.entries()) {
+      appendGroup(label, items);
+    }
+  }
+
+  #timeGreeting(name) {
+    const h = new Date().getHours();
+    const who = name ? `, ${name}` : '';
+    if (h >= 5 && h < 12) return { title: `Good morning${who}.`, sub: 'What would you like to work on today?' };
+    if (h >= 12 && h < 17) return { title: `Good afternoon${who}.`, sub: 'Ready to inspect a screen or tackle a question?' };
+    if (h >= 17 && h < 22) return { title: `Good evening${who}.`, sub: 'Want to pick up where we left off?' };
+    return { title: `Welcome back${who}.`, sub: 'Here whenever you need a quick answer.' };
   }
 
   #showGreeting(forceUseName = false) {
-    this.greetingCount += 1;
+    const SESSION_KEY = 'minecraft_bee.session_greeted.v1';
+    let alreadyGreeted = false;
+    try { alreadyGreeted = sessionStorage.getItem(SESSION_KEY) === '1'; } catch { /* ignore */ }
     const name = String(this.settings?.userName || '').trim();
-    const useName = Boolean(name) && (forceUseName || this.greetingCount % 2 === 1);
-    const intro = useName ? `Hey ${name}!` : 'Hey!';
+    const useName = Boolean(name) && (forceUseName || !alreadyGreeted);
+    if (!alreadyGreeted) {
+      try { sessionStorage.setItem(SESSION_KEY, '1'); } catch { /* ignore */ }
+    }
+    this.greetingCount += 1;
+    const g = this.#timeGreeting(useName ? name : '');
     this.messages = [
       {
         role: 'bee',
         streaming: false,
         greeting: true,
+        welcomeCard: true,
+        welcomeTitle: g.title,
+        welcomeSub: g.sub,
         observation: {
           screenType: 'chat',
-          reply: `${intro} I'm ready to chat. Click below to type, paste an image, or click **＋** to select a screen region to analyze.`,
+          reply: `${g.title} ${g.sub}`,
           errors: [],
           fixes: [],
           unclearNotes: [],
@@ -1212,6 +1426,7 @@ export class SpeechBubble {
       },
     ];
     this.#renderMessages(true);
+    this.#renderWorkspaceSidebar();
   }
 
   newChat() {
@@ -1533,6 +1748,61 @@ export class SpeechBubble {
           uw.appendChild(editBtn);
         }
         this.contentEl.appendChild(uw);
+        continue;
+      }
+
+      if (msg.welcomeCard) {
+        const wc = document.createElement('div');
+        wc.className = 'bee-welcome-card';
+
+        const titleEl = document.createElement('h2');
+        titleEl.className = 'bee-welcome-title';
+        titleEl.textContent = msg.welcomeTitle || 'Welcome back.';
+        wc.appendChild(titleEl);
+
+        if (msg.welcomeSub) {
+          const subEl = document.createElement('p');
+          subEl.className = 'bee-welcome-sub';
+          subEl.textContent = msg.welcomeSub;
+          wc.appendChild(subEl);
+        }
+
+        const chips = document.createElement('div');
+        chips.className = 'bee-welcome-chips';
+
+        const scanChip = document.createElement('button');
+        scanChip.type = 'button';
+        scanChip.className = 'bee-welcome-chip';
+        scanChip.textContent = 'Screen Scan';
+        scanChip.addEventListener('click', () => {
+          if (this.busy) return;
+          this.scanScreenInChat();
+        });
+        chips.appendChild(scanChip);
+
+        const askChip = document.createElement('button');
+        askChip.type = 'button';
+        askChip.className = 'bee-welcome-chip';
+        askChip.textContent = 'Ask a question';
+        askChip.addEventListener('click', () => {
+          this.mobHost?.setFocusable?.(true);
+          this.inputEl.focus();
+        });
+        chips.appendChild(askChip);
+
+        const uploadChip = document.createElement('button');
+        uploadChip.type = 'button';
+        uploadChip.className = 'bee-welcome-chip';
+        uploadChip.textContent = 'Upload image';
+        uploadChip.addEventListener('click', () => {
+          if (this.busy || !this.fileInputEl) return;
+          this.fileInputEl.value = '';
+          this.fileInputEl.click();
+        });
+        chips.appendChild(uploadChip);
+
+        wc.appendChild(chips);
+        this.contentEl.appendChild(wc);
         continue;
       }
 

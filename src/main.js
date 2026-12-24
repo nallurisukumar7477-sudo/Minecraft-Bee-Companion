@@ -238,6 +238,15 @@ function syncBubbleAppearance() {
     settings.chatGlass ?? '',
     settings.chatTextSize ?? '',
     settings.chatThinkingGlow ?? '',
+    settings.chatGlowColor ?? '',
+    settings.chatBaseTheme ?? '',
+    settings.chatPreset ?? '',
+    settings.chatBgOverride ?? '',
+    settings.chatFgOverride ?? '',
+    settings.chatAccentOverride ?? '',
+    settings.chatPixelPattern ?? '',
+    settings.chatPixelIntensity ?? '',
+    settings.chatMessageStyle ?? '',
     settings.chatSizeMode ?? '',
     settings.chatMotion ?? '',
     settings.chatCustomWidth ?? '',
@@ -245,6 +254,7 @@ function syncBubbleAppearance() {
     settings.chatReduceMotion ?? '',
     settings.fullscreenBeeCorner ?? '',
     settings.fullscreenBeeAnimation ?? '',
+    settings.userName ?? '',
   ].join('|');
   if (key === lastBubbleAppearanceKey) return;
   lastBubbleAppearanceKey = key;

@@ -404,15 +404,113 @@
                 </div>
               </div>
 
-              <div class="ledger-row">
-                <div class="ledger-label">
-                  <span class="ledger-name">Thinking Border Effect</span>
-                  <span class="ledger-help">Companion-colored border glow while the AI is thinking or streaming. Stops immediately when done.</span>
+              <div class="ledger-row" style="flex-direction:column;align-items:stretch;gap:8px;">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+                  <div class="ledger-label">
+                    <span class="ledger-name">Thinking Border Effect</span>
+                    <span class="ledger-help">Companion-colored border glow while the AI is thinking or streaming. Stops immediately when done.</span>
+                  </div>
+                  <div class="segmented" id="chatThinkingGlowSeg">
+                    <button type="button" class="seg-btn" data-glow="off">Off</button>
+                    <button type="button" class="seg-btn active" data-glow="subtle">Subtle</button>
+                    <button type="button" class="seg-btn" data-glow="medium">Medium</button>
+                    <button type="button" class="seg-btn" data-glow="strong">Strong</button>
+                  </div>
                 </div>
-                <div class="segmented" id="chatThinkingGlowSeg">
-                  <button type="button" class="seg-btn" data-glow="off">Off</button>
-                  <button type="button" class="seg-btn active" data-glow="subtle">Subtle</button>
-                  <button type="button" class="seg-btn" data-glow="medium">Medium</button>
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <label for="chatGlowColorInput" style="font-size:12px;color:var(--text-secondary,#b6b0a3);">Custom glow color:</label>
+                  <input type="color" id="chatGlowColorInput" value="#e8b84b" aria-label="Custom thinking glow color" style="width:32px;height:26px;padding:0;border:1px solid var(--border-default);border-radius:6px;background:transparent;cursor:pointer;" />
+                  <button type="button" class="btn btn-ghost" id="btnResetGlowColor">Use Accent</button>
+                </div>
+              </div>
+
+              <div class="ledger-row" style="flex-direction:column;align-items:stretch;gap:12px;padding-top:14px;">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+                  <div class="ledger-label">
+                    <span class="ledger-name">Theme Studio</span>
+                    <span class="ledger-help">Customize base theme, preset palette, message layout, colors, and subtle pixel grid.</span>
+                  </div>
+                  <button type="button" class="btn btn-ghost" id="btnResetThemeStudio">Restore Defaults</button>
+                </div>
+
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+                  <span style="font-size:12px;font-weight:500;color:var(--text-secondary,#b6b0a3);">Base Theme</span>
+                  <div class="segmented" id="chatBaseThemeSeg">
+                    <button type="button" class="seg-btn active" data-base-theme="system">System</button>
+                    <button type="button" class="seg-btn" data-base-theme="dark">Dark</button>
+                    <button type="button" class="seg-btn" data-base-theme="light">Light</button>
+                  </div>
+                </div>
+
+                <div>
+                  <div style="font-size:12px;font-weight:500;color:var(--text-secondary,#b6b0a3);margin-bottom:6px;">Preset Palettes</div>
+                  <div id="themePresetGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px;">
+                    <button type="button" class="btn" data-preset="smoked-charcoal" style="display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:8px;height:auto;text-align:left;">
+                      <span style="display:flex;width:100%;height:18px;border-radius:5px;overflow:hidden;border:1px solid rgba(255,255,255,0.12);"><span style="flex:2;background:#14151a;"></span><span style="flex:1;background:#22242c;"></span><span style="width:10px;background:#e8b84b;"></span></span>
+                      <span style="font-size:11.5px;font-weight:600;">Smoked Charcoal</span>
+                    </button>
+                    <button type="button" class="btn" data-preset="midnight-graphite" style="display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:8px;height:auto;text-align:left;">
+                      <span style="display:flex;width:100%;height:18px;border-radius:5px;overflow:hidden;border:1px solid rgba(255,255,255,0.12);"><span style="flex:2;background:#0f131a;"></span><span style="flex:1;background:#18202c;"></span><span style="width:10px;background:#60a5fa;"></span></span>
+                      <span style="font-size:11.5px;font-weight:600;">Midnight Graphite</span>
+                    </button>
+                    <button type="button" class="btn" data-preset="warm-slate" style="display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:8px;height:auto;text-align:left;">
+                      <span style="display:flex;width:100%;height:18px;border-radius:5px;overflow:hidden;border:1px solid rgba(255,255,255,0.12);"><span style="flex:2;background:#1c1917;"></span><span style="flex:1;background:#292522;"></span><span style="width:10px;background:#d9a45b;"></span></span>
+                      <span style="font-size:11.5px;font-weight:600;">Warm Slate</span>
+                    </button>
+                    <button type="button" class="btn" data-preset="minimal-paper" style="display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:8px;height:auto;text-align:left;">
+                      <span style="display:flex;width:100%;height:18px;border-radius:5px;overflow:hidden;border:1px solid rgba(0,0,0,0.14);"><span style="flex:2;background:#f7f6f2;"></span><span style="flex:1;background:#eceae4;"></span><span style="width:10px;background:#b47b2b;"></span></span>
+                      <span style="font-size:11.5px;font-weight:600;">Minimal Paper</span>
+                    </button>
+                    <button type="button" class="btn" data-preset="bee-pixel" style="display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:8px;height:auto;text-align:left;">
+                      <span style="display:flex;width:100%;height:18px;border-radius:5px;overflow:hidden;border:1px solid rgba(255,255,255,0.12);"><span style="flex:2;background:#16140f;"></span><span style="flex:1;background:#242017;"></span><span style="width:10px;background:#e8b84b;"></span></span>
+                      <span style="font-size:11.5px;font-weight:600;">Bee Pixel</span>
+                    </button>
+                    <button type="button" class="btn" data-preset="axolotl-pixel" style="display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:8px;height:auto;text-align:left;">
+                      <span style="display:flex;width:100%;height:18px;border-radius:5px;overflow:hidden;border:1px solid rgba(255,255,255,0.12);"><span style="flex:2;background:#19131a;"></span><span style="flex:1;background:#261d27;"></span><span style="width:10px;background:#e879a8;"></span></span>
+                      <span style="font-size:11.5px;font-weight:600;">Axolotl Pixel</span>
+                    </button>
+                    <button type="button" class="btn" data-preset="honeycomb-night" style="display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:8px;height:auto;text-align:left;">
+                      <span style="display:flex;width:100%;height:18px;border-radius:5px;overflow:hidden;border:1px solid rgba(255,255,255,0.12);"><span style="flex:2;background:#12100b;"></span><span style="flex:1;background:#211c12;"></span><span style="width:10px;background:#f59e0b;"></span></span>
+                      <span style="font-size:11.5px;font-weight:600;">Honeycomb Night</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+                  <span style="font-size:12px;font-weight:500;color:var(--text-secondary,#b6b0a3);">Message Style</span>
+                  <div class="segmented" id="chatMsgStyleSeg">
+                    <button type="button" class="seg-btn active" data-msg-style="document">Document Feed</button>
+                    <button type="button" class="seg-btn" data-msg-style="rows">Soft Rows</button>
+                    <button type="button" class="seg-btn" data-msg-style="panels">Minimal Panels</button>
+                  </div>
+                </div>
+
+                <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;">
+                  <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text-secondary,#b6b0a3);">
+                    Accent <input type="color" id="chatAccentOverrideInput" value="#e8b84b" style="width:28px;height:24px;padding:0;border:1px solid var(--border-default);border-radius:5px;background:transparent;cursor:pointer;" />
+                  </label>
+                  <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text-secondary,#b6b0a3);">
+                    Background <input type="color" id="chatBgOverrideInput" value="#14151a" style="width:28px;height:24px;padding:0;border:1px solid var(--border-default);border-radius:5px;background:transparent;cursor:pointer;" />
+                  </label>
+                  <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text-secondary,#b6b0a3);">
+                    Foreground <input type="color" id="chatFgOverrideInput" value="#f4f0e6" style="width:28px;height:24px;padding:0;border:1px solid var(--border-default);border-radius:5px;background:transparent;cursor:pointer;" />
+                  </label>
+                  <button type="button" class="btn btn-ghost" id="btnResetCustomColors">Clear Color Overrides</button>
+                </div>
+
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+                  <span style="font-size:12px;font-weight:500;color:var(--text-secondary,#b6b0a3);">Pixel Grid Pattern</span>
+                  <div class="segmented" id="chatPixelModeSeg">
+                    <button type="button" class="seg-btn active" data-pixel-mode="auto">Auto</button>
+                    <button type="button" class="seg-btn" data-pixel-mode="on">On</button>
+                    <button type="button" class="seg-btn" data-pixel-mode="off">Off</button>
+                  </div>
+                </div>
+
+                <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                  <label for="chatPixelIntensitySlider" style="font-size:12px;color:var(--text-secondary,#b6b0a3);min-width:110px;">Pattern Intensity</label>
+                  <input type="range" id="chatPixelIntensitySlider" min="0.03" max="0.22" step="0.01" value="0.08" style="flex:1;min-width:120px;" />
+                  <span id="chatPixelIntensityVal" style="font-size:12px;min-width:36px;text-align:right;">8%</span>
                 </div>
               </div>
 
