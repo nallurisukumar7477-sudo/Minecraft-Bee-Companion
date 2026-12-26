@@ -513,7 +513,22 @@ ipcMain.handle('settings:save', (_e, patch) => {
     return { ok: false, error: err?.message || 'Failed to save settings' };
   }
 });
+function getLocalCursorPoint() {
+  if (!win || win.isDestroyed()) return null;
+  try {
+    const pt = screen.getCursorScreenPoint();
+    const b = win.getBounds();
+    const x = pt.x - b.x;
+    const y = pt.y - b.y;
+    const inBounds = x >= 0 && x < b.width && y >= 0 && y < b.height;
+    return { x, y, inBounds };
+  } catch {
+    return null;
+  }
+}
+
 ipcMain.on('pointer:over', (_e, over) => win?.setIgnoreMouseEvents(!over, { forward: true }));
+ipcMain.handle('pointer:get-local-cursor', () => getLocalCursorPoint());
 ipcMain.on('window:expand', () => {
   // Window is always full workArea; keep IPC handler as a no-op for preload compatibility.
 });
@@ -725,13 +740,16 @@ ipcMain.handle('scan:select-region', async () => {
   } catch (err) {
     return { cancelled: true, error: err?.message || 'Screen capture failed.' };
   } finally {
-    // Guaranteed recovery on every exit path so the companion never stays stuck or uninteractive.
+    // Guaranteed recovery on every exit path with live cursor coordinates so stationary-cursor hit-testing never locks.
     if (win && !win.isDestroyed()) {
       try { win.setOpacity(1); } catch { /* ignore */ }
       try { if (!win.isVisible()) win.showInactive(); } catch { /* ignore */ }
-      try { win.setIgnoreMouseEvents(true, { forward: true }); } catch { /* ignore */ }
-      try { if (win.isFocusable()) win.setFocusable(false); } catch { /* ignore */ }
-      send('scan:finished', { cancelled: !result || Boolean(result.cancelled), error: result?.error || '' });
+      try { if (win.isFocusable() && !win.isFocused()) win.setFocusable(false); } catch { /* ignore */ }
+      send('scan:finished', {
+        cancelled: !result || Boolean(result.cancelled),
+        error: result?.error || '',
+        cursor: getLocalCursorPoint(),
+      });
     }
   }
 });

@@ -285,8 +285,22 @@ loop.start();
 
 character.fsm.listeners.add((name) => host?.reportState(name));
 
-host?.onScanFinished?.(() => {
-  director.resetHoverState();
+host?.onScanFinished?.((info) => {
+  director.resyncFromCursor(info?.cursor || null);
+  requestAnimationFrame(async () => {
+    try {
+      const freshCursor = (await host?.getLocalCursor?.()) || info?.cursor || null;
+      director.resyncFromCursor(freshCursor);
+    } catch {
+      director.resyncFromCursor(info?.cursor || null);
+    }
+  });
+  if (info && !info.cancelled && !info.error) {
+    const busyStates = new Set(['sleep', 'sleepy', 'carried', 'drop']);
+    if (!busyStates.has(character.stateName)) {
+      character.trigger('pet', { count: 1, then: 'idle' }, true);
+    }
+  }
 });
 
 host?.onCommand(({ type, name, surprised, reason, active }) => {

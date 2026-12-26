@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('mobHost', {
   onSettings: (fn) => ipcRenderer.on('settings', (_e, s) => fn(s)),
   onCommand: (fn) => ipcRenderer.on('command', (_e, c) => fn(c)),
   setPointerOver: (over) => ipcRenderer.send('pointer:over', over),
+  getLocalCursor: () => ipcRenderer.invoke('pointer:get-local-cursor'),
   setExpanded: (on) => ipcRenderer.send('window:expand', on),
   setFocusable: (on) => ipcRenderer.send('window:focusable', Boolean(on)),
   reportState: (name) => ipcRenderer.send('state', name),

@@ -172,13 +172,31 @@ export class PointerDirector {
     } else c.attention = null;
   }
 
-  /** Resets any stale hover/drag state after an external overlay (e.g., Screen Scan) closes. */
-  resetHoverState() {
+  /** Resets any stale hover/drag state after an external overlay closes and immediately resyncs hit-testing from actual cursor coordinates. */
+  resyncFromCursor(cursor = null) {
     this.press = null;
     this.drag = null;
+    document.body.classList.remove('grab');
+
+    if (cursor && Number.isFinite(cursor.x) && Number.isFinite(cursor.y) && cursor.inBounds !== false) {
+      this.pointer = { x: cursor.x, y: cursor.y, t: performance.now() };
+      const w = this.#world(cursor.x, cursor.y);
+      const overBubble = !!this.bubble?.isOpen && this.bubble.hitsRect(cursor.x, cursor.y);
+      const overPet = this.#hits(w);
+      const over = !!this.menu?.isOpen || overBubble || overPet;
+      this.over = over;
+      document.body.classList.toggle('grab', overPet && !overBubble && !this.menu?.isOpen);
+      this.host?.setPointerOver(over);
+      return;
+    }
+
     this.pointer = null;
     this.over = false;
-    document.body.classList.remove('grab');
     this.host?.setPointerOver(false);
+  }
+
+  /** Backward-compatible alias that clears stale hover/drag state and optionally resyncs from cursor. */
+  resetHoverState(cursor = null) {
+    this.resyncFromCursor(cursor);
   }
 }
